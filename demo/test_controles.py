@@ -1,0 +1,79 @@
+"""Tests des calculs du tableau de bord : python3 -m unittest demo/test_controles.py"""
+
+import math
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+import controles as C  # noqa: E402
+import trajet as T     # noqa: E402
+
+
+class TestControles(unittest.TestCase):
+  def test_ligne_droite(self):
+    p = C.ParamsVehicule()
+    self.assertEqual(C.angle_volant_deg(0.0, 20.0, p), 0.0)
+    self.assertEqual(C.pourcentage_direction(0.0), 0.0)
+
+  def test_formule_openpilot(self):
+    # À basse vitesse, sans glissement ni direction arrière : angle = courbure * steerRatio * empattement
+    p = C.ParamsVehicule(rapport_direction=15.0, empattement=2.7)
+    angle = C.angle_volant_deg(0.01, 0.0, p, signe=1)
+    self.assertAlmostEqual(angle, math.degrees(0.01 * 15.0 * 2.7), places=6)
+
+  def test_signe(self):
+    p = C.ParamsVehicule()
+    # signe = -1 (version testée) : courbure positive -> angle négatif -> droite (+ %)
+    a = C.angle_volant_deg(0.005, 10.0, p, signe=-1)
+    self.assertLess(a, 0)
+    self.assertGreater(C.pourcentage_direction(a), 0)
+
+  def test_bornes_direction(self):
+    self.assertEqual(C.pourcentage_direction(500.0), -100.0)
+    self.assertEqual(C.pourcentage_direction(-500.0), 100.0)
+    self.assertAlmostEqual(C.pourcentage_direction(-45.0, 90.0), 50.0)
+
+  def test_pedales(self):
+    self.assertEqual(C.accel_vers_pedales(0.0), (0.0, 0.0))
+    self.assertEqual(C.accel_vers_pedales(1.0), (50.0, 0.0))
+    self.assertEqual(C.accel_vers_pedales(5.0), (100.0, 0.0))
+    self.assertEqual(C.accel_vers_pedales(-1.75), (0.0, 50.0))
+    self.assertEqual(C.accel_vers_pedales(-10.0), (0.0, 100.0))
+
+  def test_signe_auto_garde(self):
+    s = C.SigneAuto(min_paires=10)
+    for k in range(20):
+      s.ajouter(10.0 + k, 9.0 + k)  # même signe : on garde
+    self.assertTrue(s.decide)
+    self.assertEqual(s.signe, -1)
+
+  def test_signe_auto_inverse(self):
+    s = C.SigneAuto(min_paires=10)
+    for k in range(20):
+      s.ajouter(10.0 + k, -9.0 - k)  # signe opposé : on inverse
+    self.assertTrue(s.decide)
+    self.assertEqual(s.signe, 1)
+
+
+class TestTrajet(unittest.TestCase):
+  def test_distance(self):
+    # 1 degré de latitude ≈ 111,2 km
+    self.assertAlmostEqual(T.distance_m(45, -71, 46, -71) / 1000, 111.2, delta=0.2)
+
+  def test_progression_monotone(self):
+    pts = [[45 + i * 1e-4, -71.0, i] for i in range(100)]
+    pr = T.Progression(pts)
+    idx, _ = pr.mettre_a_jour(45 + 10e-4, -71.0)
+    self.assertEqual(idx, 10)
+    idx, pct = pr.mettre_a_jour(45 + 99e-4, -71.0)
+    self.assertEqual(idx, 99)
+    self.assertAlmostEqual(pct, 100.0)
+
+  def test_alleger(self):
+    pts = [[45 + i * 1e-6, -71.0, i] for i in range(1000)]  # ~0,11 m entre les points
+    self.assertLess(len(T._alleger(pts, 5.0)), 30)
+
+
+if __name__ == "__main__":
+  unittest.main()

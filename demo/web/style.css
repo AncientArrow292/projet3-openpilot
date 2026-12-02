@@ -1,0 +1,102 @@
+:root {
+  --fond: #0d1014;
+  --panneau: #161b22;
+  --bord: #262d36;
+  --texte: #e6edf3;
+  --gris: #8b949e;
+  --rouge: #ff3b30;
+  --vert: #2ea043;
+  --jauge: #222a33;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--fond); color: var(--texte);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Ubuntu, sans-serif;
+  display: flex; flex-direction: column;
+}
+header {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 10px 18px; border-bottom: 1px solid var(--bord); flex-wrap: wrap;
+}
+.titre { font-size: 20px; font-weight: 700; letter-spacing: .3px; }
+.titre .logo { color: var(--vert); }
+.titre .sous { font-weight: 400; color: var(--gris); font-size: 15px; margin-left: 6px; }
+.badges { display: flex; gap: 8px; flex-wrap: wrap; }
+.badge { border: 1px solid var(--bord); border-radius: 99px; padding: 3px 10px; font-size: 12px; color: var(--gris); }
+.badge.vert { color: #7ee787; border-color: #2ea04366; }
+.badge.gris { color: var(--gris); }
+.badge.ok { color: #7ee787; border-color: #2ea04366; }
+.badge.alerte { color: #fff; background: #b35900; border-color: #b35900; font-weight: 700; }
+
+main { flex: 1; display: grid; grid-template-columns: minmax(380px, 1fr) minmax(440px, 1fr); gap: 14px; padding: 14px; min-height: 0; }
+section { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.panneau { background: var(--panneau); border: 1px solid var(--bord); border-radius: 12px; padding: 12px 14px; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--gris); margin: 0 0 8px; display: flex; justify-content: space-between; }
+h2 .valeur { color: var(--texte); font-size: 15px; letter-spacing: 0; text-transform: none; }
+
+.planif label { display: block; font-size: 12px; color: var(--gris); margin-bottom: 8px; }
+.planif input { display: block; width: 100%; margin-top: 3px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--bord); background: #0d1117; color: var(--texte); font-size: 14px; }
+.ligne-boutons { display: flex; gap: 8px; margin: 8px 0; }
+button { flex: 1; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--bord); background: #21262d; color: var(--texte); font-size: 14px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: #8b949e; }
+button:disabled { opacity: .4; cursor: not-allowed; }
+button.principal { width: 100%; margin-top: 6px; background: var(--vert); border-color: var(--vert); font-weight: 700; font-size: 16px; padding: 12px; }
+button.principal.actif { background: #1f6feb; border-color: #1f6feb; }
+.msg { min-height: 1.2em; margin: 4px 0; font-size: 13px; color: #f0883e; }
+.msg.ok { color: #7ee787; }
+.infos { display: flex; gap: 18px; font-size: 13px; margin-bottom: 4px; }
+.etiq { color: var(--gris); margin-right: 6px; font-size: 12px; }
+
+#carte { flex: 1; min-height: 260px; border-radius: 12px; border: 1px solid var(--bord); background: #0b0f14; overflow: hidden; position: relative; }
+#carte svg.secours { width: 100%; height: 100%; }
+.progression .barre { height: 8px; background: var(--jauge); border-radius: 99px; overflow: hidden; }
+#prog-rempli { height: 100%; width: 0; background: var(--vert); transition: width .3s linear; }
+.prog-texte { display: flex; justify-content: space-between; font-size: 12px; color: var(--gris); margin-top: 4px; }
+
+.vitesse { display: flex; align-items: baseline; gap: 8px; }
+.vitesse .gros { font-size: 46px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.vitesse .unite { color: var(--gris); }
+.vitesse .mini { margin-left: auto; }
+.mini { font-size: 12px; color: var(--gris); }
+
+.fond-jauge { fill: var(--jauge); stroke: #333c46; }
+.graduation { stroke: #6e7681; stroke-width: 2; }
+.graduation.fine { stroke: #3d444d; stroke-width: 1; }
+.txt-jauge { fill: var(--gris); font-size: 11px; }
+.marqueur-ia { stroke: var(--rouge); stroke-width: 5; stroke-linecap: round; transition: transform .25s linear; filter: drop-shadow(0 0 4px #ff3b3088); }
+.marqueur-reel { stroke: #9aa4ae; stroke-width: 3; stroke-linecap: round; opacity: .8; transition: transform .25s linear; }
+.jauge-h { width: 100%; height: 60px; }
+
+.volant-zone { display: flex; align-items: center; justify-content: center; gap: 22px; margin-top: 6px; }
+#volant { width: 210px; height: 210px; transition: transform .25s linear; }
+.jante { fill: none; stroke: #2b323b; stroke-width: 16; }
+.jante-int { fill: none; stroke: #11161c; stroke-width: 4; }
+.jante-haut { fill: none; stroke: #3a434e; stroke-width: 10; }
+.repere { fill: var(--rouge); }
+.rayon { fill: #2b323b; stroke: #3a434e; stroke-width: 1.5; }
+.moyeu { fill: #20262e; stroke: #3a434e; stroke-width: 2; }
+.logo-moyeu { fill: none; stroke: #7ee787; stroke-width: 3; }
+.volant-txt div { font-size: 22px; font-variant-numeric: tabular-nums; }
+.volant-txt .etiq { display: inline-block; width: 36px; }
+
+.pedales { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 10px; align-items: start; }
+.pedale-col { display: flex; flex-direction: column; align-items: center; }
+.pedale-col .valeur { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+.jauge-v { width: 70px; height: 220px; }
+.pedale { width: 80px; height: 110px; margin-top: 6px; overflow: visible; }
+.pedale g { transform-origin: 40px 0; transition: transform .25s linear; }
+.bras { fill: #3a434e; }
+.pad { fill: #2b323b; stroke: #4a545f; stroke-width: 1.5; }
+.stries { stroke: #1a1f26; stroke-width: 4; stroke-linecap: round; }
+.legende { font-size: 13px; display: flex; flex-direction: column; gap: 8px; padding-top: 28px; }
+.puce { display: inline-block; width: 22px; height: 5px; border-radius: 3px; margin-right: 8px; vertical-align: middle; }
+.puce.rouge { background: var(--rouge); }
+.puce.grise { background: #9aa4ae; }
+
+footer { padding: 8px 18px; border-top: 1px solid var(--bord); font-size: 12px; color: var(--gris); }
+
+.icone-auto { width: 18px; height: 18px; border-radius: 50%; background: #1f6feb; border: 3px solid #fff; box-shadow: 0 0 0 4px #1f6feb55; }
+.arrivee { position: absolute; inset: auto 12px 12px 12px; z-index: 999; background: var(--vert); color: #fff; font-weight: 700; padding: 10px 14px; border-radius: 10px; text-align: center; }
+
+@media (max-width: 1000px) { main { grid-template-columns: 1fr; } }

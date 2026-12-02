@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>openpilot — démo de conduite assistée</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="titre">
+    <span class="logo">●</span> openpilot <span class="sous">démo de conduite assistée</span>
+  </div>
+  <div class="badges">
+    <span id="badge-test" class="badge alerte" hidden>MODE TEST — données factices</span>
+    <span class="badge">Vidéo : trajet réel enregistré, rejeu <b id="badge-vitesse">×0,2</b></span>
+    <span class="badge vert">IA : calculée en direct sur ce PC</span>
+    <span id="badge-connexion" class="badge gris">Connexion…</span>
+  </div>
+</header>
+
+<main>
+  <!-- Colonne GPS -->
+  <section class="carte-col">
+    <div class="panneau planif" id="planif">
+      <h2>Navigation</h2>
+      <label>Départ
+        <input id="depart" list="lieux" placeholder="Chargement du trajet…" autocomplete="off">
+      </label>
+      <label>Destination
+        <input id="destination" list="lieux" placeholder="Chargement du trajet…" autocomplete="off">
+      </label>
+      <datalist id="lieux"></datalist>
+      <div class="ligne-boutons">
+        <button id="btn-itineraire" disabled>Afficher l'itinéraire</button>
+        <button id="btn-suggerer" class="secondaire" disabled>Utiliser le trajet de la vidéo</button>
+      </div>
+      <p id="msg-planif" class="msg"></p>
+      <div id="infos-trajet" class="infos" hidden>
+        <div><span class="etiq">Distance</span><b id="trajet-dist">—</b></div>
+        <div><span class="etiq">Source GPS</span><b id="trajet-source">—</b></div>
+      </div>
+      <button id="btn-activer" class="principal" disabled>Activer openpilot</button>
+      <div class="ligne-boutons">
+        <button id="btn-pause" class="secondaire" disabled>Pause</button>
+        <button id="btn-arreter" class="secondaire" disabled>Arrêter</button>
+      </div>
+    </div>
+    <div id="carte"></div>
+    <div class="progression">
+      <div class="barre"><div id="prog-rempli"></div></div>
+      <div class="prog-texte"><span id="prog-pct">0 %</span><span id="prog-reste">—</span><span id="etat-rejeu">Arrêté</span></div>
+    </div>
+  </section>
+
+  <!-- Colonne tableau de bord -->
+  <section class="bord-col">
+    <div class="panneau vitesse">
+      <div class="gros" id="vitesse">0</div><div class="unite">km/h</div>
+      <div class="mini">Modèle : <b id="modele-hz">—</b> Hz · âge <b id="modele-age">—</b> s</div>
+    </div>
+
+    <div class="panneau">
+      <h2>Direction <span class="valeur" id="dir-pct">0 %</span></h2>
+      <svg class="jauge-h" viewBox="0 0 400 60">
+        <rect x="10" y="18" width="380" height="26" rx="5" class="fond-jauge"/>
+        <line x1="200" y1="12" x2="200" y2="50" class="graduation"/>
+        <line x1="105" y1="16" x2="105" y2="46" class="graduation fine"/>
+        <line x1="295" y1="16" x2="295" y2="46" class="graduation fine"/>
+        <text x="14" y="10" class="txt-jauge">−100 % gauche</text>
+        <text x="386" y="10" class="txt-jauge" text-anchor="end">droite +100 %</text>
+        <line id="dir-reel" x1="200" y1="20" x2="200" y2="42" class="marqueur-reel"/>
+        <line id="dir-ia" x1="200" y1="8" x2="200" y2="54" class="marqueur-ia"/>
+      </svg>
+      <div class="volant-zone">
+        <svg id="volant" viewBox="-110 -110 220 220">
+          <circle r="96" class="jante"/>
+          <circle r="96" class="jante-int"/>
+          <path d="M -94 -6 A 94 94 0 0 1 94 -6" class="jante-haut"/>
+          <rect x="-4" y="-99" width="8" height="14" rx="2" class="repere"/>
+          <path d="M -88 10 Q -40 14 -30 28 L 30 28 Q 40 14 88 10" class="rayon"/>
+          <path d="M -18 30 L -14 88 L 14 88 L 18 30 Z" class="rayon"/>
+          <circle r="30" class="moyeu"/>
+          <circle r="11" class="logo-moyeu"/>
+        </svg>
+        <div class="volant-txt">
+          <div><span class="etiq">IA</span><b id="dir-angle">0°</b></div>
+          <div><span class="etiq">réel</span><b id="dir-angle-reel">—</b></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panneau pedales">
+      <div class="pedale-col">
+        <h2>Accélérateur</h2>
+        <div class="valeur" id="gaz-pct">0 %</div>
+        <svg class="jauge-v" viewBox="0 0 70 220">
+          <rect x="18" y="10" width="34" height="200" rx="5" class="fond-jauge"/>
+          <line x1="12" y1="110" x2="58" y2="110" class="graduation fine"/>
+          <line id="gaz-reel" x1="20" y1="210" x2="50" y2="210" class="marqueur-reel"/>
+          <line id="gaz-ia" x1="6" y1="210" x2="64" y2="210" class="marqueur-ia"/>
+        </svg>
+        <svg class="pedale" viewBox="0 0 80 110"><g id="pedale-gaz">
+          <rect x="34" y="0" width="12" height="50" rx="3" class="bras"/>
+          <rect x="14" y="46" width="52" height="60" rx="6" class="pad"/>
+          <line x1="20" y1="60" x2="60" y2="60" class="stries"/><line x1="20" y1="74" x2="60" y2="74" class="stries"/><line x1="20" y1="88" x2="60" y2="88" class="stries"/>
+        </g></svg>
+      </div>
+      <div class="pedale-col">
+        <h2>Frein</h2>
+        <div class="valeur" id="frein-pct">0 %</div>
+        <svg class="jauge-v" viewBox="0 0 70 220">
+          <rect x="18" y="10" width="34" height="200" rx="5" class="fond-jauge"/>
+          <line x1="12" y1="110" x2="58" y2="110" class="graduation fine"/>
+          <line id="frein-reel" x1="20" y1="210" x2="50" y2="210" class="marqueur-reel"/>
+          <line id="frein-ia" x1="6" y1="210" x2="64" y2="210" class="marqueur-ia"/>
+        </svg>
+        <svg class="pedale" viewBox="0 0 80 110"><g id="pedale-frein">
+          <rect x="34" y="0" width="12" height="44" rx="3" class="bras"/>
+          <rect x="6" y="40" width="68" height="46" rx="6" class="pad"/>
+          <line x1="14" y1="54" x2="66" y2="54" class="stries"/><line x1="14" y1="68" x2="66" y2="68" class="stries"/>
+        </g></svg>
+      </div>
+      <div class="legende">
+        <div><span class="puce rouge"></span>IA : calculé à partir des sorties du modèle</div>
+        <div><span class="puce grise"></span>Réel : enregistré dans la voiture</div>
+        <div class="mini" id="detail-ia">courbure — · accél. demandée —</div>
+        <div class="mini" id="detail-params">—</div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <b>Réel :</b> vidéo, GPS, vitesse et angle du volant enregistrés pendant le trajet.
+  <b>Calculé :</b> trajectoire (fenêtre openpilot) et commandes du tableau de bord, produites en direct par le modèle d'IA d'openpilot sur ce PC.
+  Aucun véhicule n'est contrôlé.
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="app.js"></script>
+</body>
+</html>
