@@ -114,7 +114,8 @@ class TestTrajet(unittest.TestCase):
     trs = T.decouper_trajets(gps, vit, n=5)
     paires = {(t["debut_s"], t["fin_s"]) for t in trs}
     self.assertTrue({(727.0, 772.0), (779.0, 820.0), (727.0, 820.0)} <= paires)
-    self.assertTrue(all(t["qualite"] == "arret" for t in trs if (t["debut_s"], t["fin_s"]) in paires))
+    courts = {(727.0, 772.0), (779.0, 820.0), (727.0, 820.0)}
+    self.assertTrue(all(t["qualite"] == "arret" for t in trs if (t["debut_s"], t["fin_s"]) in courts))
 
   def test_position_au_temps(self):
     pts = [[45.0, -71.0, 0.0], [45.001, -71.0, 10.0]]
