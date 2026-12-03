@@ -157,14 +157,17 @@ def main():
   nb_modele = sum(1 for m in sorties if m.which() == "modelV2")
   print(f"modelV2 calculés : {nb_modele} en {duree / 60:.1f} min ({nb_modele / max(duree, 1e-6):.1f} images/s)")
 
-  # 5. Copie locale de la route, segments renumérotés à partir de 0 (le rejeu compte le temps
-  #    à partir du premier segment chargé) ; modelV2 enregistrés remplacés par ceux calculés ici
+  # 5. Copie locale de la route avec les MÊMES numéros de segments : chaque segment commence par le
+  #    même initData (temps du début de la route), donc le rejeu compte le temps depuis le début de la
+  #    route ; renuméroter à partir de 0 le ferait chercher les images au mauvais endroit.
+  #    Les modelV2 enregistrés dans la voiture sont remplacés par ceux calculés ici.
   if SORTIE.exists():
     shutil.rmtree(SORTIE)
   nom = args.route.split("/")[-1].split("|")[-1]
-  debuts = [msgs[0].logMonoTime for msgs in originaux] + [2**63]
+  debuts = [t0 + int(s * 60e9) for s in segments[1:]]
+  debuts = [0] + debuts + [2**63]   # répartition des modelV2 calculés entre les segments
   for k, (f, msgs) in enumerate(zip(fichiers, originaux)):
-    d = SORTIE / f"{nom}--{k}"
+    d = SORTIE / f"{nom}--{segments[k]}"
     d.mkdir(parents=True)
     calcules = [m for m in sorties if debuts[k] <= m.logMonoTime < debuts[k + 1]]
     garde = [m for m in msgs if m.which() not in MODELE]
@@ -179,7 +182,7 @@ def main():
   manifeste = {
     "route": args.route,
     "segments_origine": segments,
-    "decalage_s": round((originaux[0][0].logMonoTime - t0) / 1e9, 3),
+    "decalage_s": 0.0,   # même base de temps que la route d'origine
     "fenetre_s": [round(a, 1), round(b, 1)],
     "trajets": [{"debut_s": t["debut_s"], "fin_s": t["fin_s"]} for t in trajets],
     "images": nb_images,
