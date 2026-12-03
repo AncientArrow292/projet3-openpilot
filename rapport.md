@@ -137,6 +137,25 @@ Les résultats attendus ont été définis dans la proposition, avant les essais
 - **Preuves :** [htop](preuves/test4_htop_simulation.png), journal du 2026-11-12.
 - **Interprétation :** le goulot est le modèle, exécuté sur un seul cœur du CPU. Le PC n'est pas saturé dans l'ensemble, mais le modèle ne peut pas aller plus vite. Le GPU ne peut pas le remplacer avec cette version. **Échoué** par rapport au critère « fluide ».
 
+### Test 4 — Démonstration interactive : décisions du modèle sur un trajet réel
+
+Ajouté après la proposition (réorientation de la démonstration). Une page web montre une carte GPS et un tableau de bord à côté de la fenêtre openpilot pendant le rejeu (`demo/`).
+
+- **Conditions :** route de démo de comma découpée en trajets d'un arrêt réel à l'arrêt suivant (la route n'a que 4 arrêts, tous à La Jolla sauf le départ). Trajet 3 : 41 s réelles, 386 m. Le tableau de bord est calculé à partir des sorties du modèle (`modelV2.action` : courbure et accélération demandées), avec le modèle bicyclette d'openpilot et les paramètres réels du véhicule (Ford Bronco Sport, rapport de direction 16,9). Les valeurs réelles enregistrées dans la voiture sont affichées à côté pour comparer. Deux versions : IA en direct (rejeu ×0,2) et IA calculée à l'avance sur chaque image (rejeu ×1).
+- **Résultat attendu :** la vidéo, la trajectoire, la carte et le tableau de bord restent synchronisés du départ à l'arrivée ; les commandes calculées suivent celles du conducteur la plupart du temps.
+- **Résultat obtenu :**
+
+| Mesure | En direct (×0,2) | Pré-calculé (×1) |
+|--------|------------------|------------------|
+| Fréquence du modèle dans la page | 3,8 à 4,8 Hz | 19,8 Hz |
+| Synchronisation vidéo / carte / tableau de bord | Oui, du départ à l'arrivée, arrêt et pause automatiques à la destination | Oui |
+| Sens du volant (vérification automatique) | Corrélation 1,0 avec l'angle réel | 0,99 |
+| Angle calculé contre angle réel | Proche la plupart du temps (ex. 14° D contre 13° D) ; 2 désaccords nets (8° D contre 29° G) | — |
+| Freinage | −1,13 m/s² demandés quand la voiture devant ralentit ; « arrêt demandé » à l'arrivée | — |
+
+- **Preuves :** [départ](preuves/demo_interactive_depart.png), [freinage](preuves/demo_interactive_freinage.png), [désaccord](preuves/demo_interactive_desaccord_volant.png), [arrivée](preuves/demo_interactive_arrivee.png), [version fluide](preuves/demo_fluide_precalcule.png).
+- **Interprétation :** les décisions du modèle (direction, accélération, arrêt) sont cohérentes avec la conduite réelle sur ce trajet. Les désaccords arrivent pendant un changement de voie, quand le modèle à ~4 Hz réagit en retard. Le pré-calcul montre que le même modèle produit des sorties à 20 Hz quand on lui donne le temps : c'est la vitesse du CPU, pas le modèle, qui limite le temps réel. **Réussi**, avec les limites ci-dessous : ce sont des commandes **calculées**, aucune voiture n'est commandée, et un seul trajet de 41 s a été joué au complet.
+
 ### Tests prévus non réalisés
 
 | Test prévu | Raison |
@@ -147,7 +166,7 @@ Les résultats attendus ont été définis dans la proposition, avant les essais
 ### Ce que les tests permettent et ne permettent pas d'affirmer
 
 - **Ils permettent d'affirmer :** la perception du modèle est correcte sur la route de démo ; openpilot détecte des données trop lentes et refuse de s'engager ; sur un CPU de bureau, le modèle tourne à environ 4 Hz au lieu de 20 Hz.
-- **Ils ne permettent pas d'affirmer :** que le contrôle (direction, freinage) fonctionne, puisqu'il n'a pas été testé ; que la perception est fiable la nuit, sous la pluie, dans la neige ou avec des lignes effacées (une seule route, de jour) ; que les performances seraient les mêmes sur l'appareil comma, qui a une puce dédiée ; que les résultats valent pour une version publiée, puisque l'UI indique « This branch is not tested (master) » : nous avons testé la branche de développement.
+- **Ils ne permettent pas d'affirmer :** que le contrôle (direction, freinage) fonctionne dans une vraie voiture : le tableau de bord de la démo montre des commandes calculées à partir du modèle, mais aucun actionneur n'a été commandé et `controlsd` ne tournait pas ; que la perception est fiable la nuit, sous la pluie, dans la neige ou avec des lignes effacées (une seule route, de jour) ; que les performances seraient les mêmes sur l'appareil comma, qui a une puce dédiée ; que les résultats valent pour une version publiée, puisque l'UI indique « This branch is not tested (master) » : nous avons testé la branche de développement.
 
 ## 6. Comparaison avec Tesla FSD (Supervised)
 
@@ -202,4 +221,5 @@ Les agents IA ont servi à m'aider. Ce ne sont pas la technologie étudiée (ope
 | Agent | Objectif | Apport retenu | Vérification |
 |-------|----------|---------------|--------------|
 | Claude | Proposition, installation, diagnostic des pannes, scripts de mesure, rédaction | Correctifs (`SCALE`, MetaDrive, `libportaudio2`, fichier d'échange), scripts `watch_hz.py` et `watch_calib.py`, structure du rapport | Chaque commande exécutée et vérifiée sur JOSH-PC ; une hypothèse de l'agent (calibration bloquée sous 15 mph) s'est révélée fausse après mesure et a été corrigée |
+| Claude | Démo interactive (`demo/`) : serveur, calcul des commandes, carte, découpage en trajets, pré-calcul | Code de la démo, tests unitaires, documentation | 14 tests unitaires ; noms des messages vérifiés dans le code d'openpilot ; essais complets sur JOSH-PC (en direct et pré-calculé). Plusieurs erreurs de l'agent trouvées à l'essai et corrigées : champ `mass` déplacé, noms de lieux identiques, numérotation des segments du pré-calcul |
 | ChatGPT | Proposition alternative | Non retenue : tests qui vérifiaient un script plutôt que l'IA, pas d'alternative crédible | Comparée à l'énoncé |

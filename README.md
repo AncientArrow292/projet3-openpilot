@@ -16,6 +16,7 @@ Auteur : Joshua Leclerc
 | `journal.md` | Tâches, décisions, trace de veille, utilisation d'agents IA |
 | `preuves/` | Captures et mesures des tests (voir `preuves/README.md`) |
 | `scripts/` | Scripts de mesure (`watch_hz.py`, `watch_calib.py`) |
+| `demo/` | Démo interactive : navigation GPS + tableau de bord (accélérateur, frein, direction) branchés sur openpilot pendant le rejeu (voir `demo/README.md`) |
 
 ## Prérequis
 
@@ -97,6 +98,17 @@ python -c "from openpilot.selfdrive.modeld.modeld import main; main()"
 ```
 
 Sans `-b ...`, l'UI affiche les sorties IA enregistrées dans le véhicule (utile pour comparer). Pendant le rejeu : `s` +10 s, `space` pause, `+/-` vitesse, `q` quitter.
+
+### C. Démo interactive (navigation GPS + tableau de bord)
+
+```bash
+cd ~/openpilot && source .venv/bin/activate
+python ~/projet3-openpilot/demo/serveur_demo.py               # IA en direct, rejeu ×0,2
+python ~/projet3-openpilot/demo/precalculer.py                 # une fois : IA calculée à l'avance sur chaque image
+python ~/projet3-openpilot/demo/serveur_demo.py --precalcule   # version fluide, rejeu ×1
+```
+
+Le serveur lance lui-même l'UI, `modeld` (en direct) et le rejeu, et ouvre la page `http://127.0.0.1:8765`. Fermer d'abord toute autre instance d'openpilot. Détails, calculs et limites : `demo/README.md`.
 
 ## Tests
 
