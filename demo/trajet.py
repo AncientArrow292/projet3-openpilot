@@ -99,50 +99,35 @@ def _points_entre(gps, debut, fin):
   return [p for p in gps if debut <= p[2] <= fin]
 
 
-# Niveaux de découpage, du plus strict au plus permissif :
-# (vitesse max à l'« arrêt » m/s, durée min de l'arrêt s, durée min du trajet s, durée max s, distance min m, qualité)
-NIVEAUX = [
-  (0.5, 2.0, 45.0, 150.0, 300.0, "arret"),        # vrai arrêt (feu, stop), trajet de 45 s à 2 min 30
-  (0.5, 1.0, 30.0, 240.0, 200.0, "arret"),        # vrai arrêt, trajets plus courts ou plus longs
-  (1.5, 1.0, 30.0, 240.0, 200.0, "quasi_arret"),  # presque arrêté (< 5,4 km/h), ex. bouchon
-]
+def decouper_trajets(gps, vitesses, n: int = 5, duree_min: float = 30.0, duree_max: float = 720.0,
+                     dist_min: float = 200.0):
+  """Propose au plus `n` trajets qui partent d'un arrêt réel et finissent à un arrêt réel.
 
-
-def decouper_trajets(gps, vitesses, n: int = 5):
-  """Découpe la route en au plus `n` trajets qui partent d'un arrêt et finissent à l'arrêt suivant.
-
-  Un trajet commence quand la voiture repart d'un arrêt et finit quand elle s'arrête de nouveau
-  (le premier arrêt qui vient au moins « durée min » plus tard ; les petits arrêts avant comptent dans le trajet).
-  On prend d'abord les trajets du niveau le plus strict, puis on complète avec les niveaux plus permissifs
-  (sans chevauchement). Si on en trouve plus que `n`, on en garde `n` répartis sur toute la route.
+  - Arrêt : vitesse < 0,5 m/s pendant au moins 1 s (« arret »). Si ça ne suffit pas, on ajoute les
+    « presque arrêts » (< 1,5 m/s, ex. bouchon ou fin de l'enregistrement) avec le type « quasi_arret ».
+  - Un trajet va de la fin d'un arrêt (la voiture repart) au début d'un arrêt suivant (jusqu'à 3 arrêts
+    plus loin ; les arrêts entre les deux font partie du trajet). Les trajets peuvent se chevaucher :
+    on n'en joue qu'un à la fois.
+  - On préfère les trajets de 30 s à 2 min 30 (≈ 2 à 12 min de rejeu à ×0,2), puis jusqu'à 4 min,
+    puis les longs (jusqu'à 12 min, type « long »).
   """
-  choisis = []
-
-  def chevauche(d, f):
-    return any(d < c["fin_s"] and c["debut_s"] < f for c in choisis)
-
-  for v_max, arret_min, duree_min, duree_max, dist_min, qualite in NIVEAUX:
-    arrets = trouver_arrets(vitesses, v_max=v_max, duree_min=arret_min)
-    candidats = []
+  candidats = []
+  for qualite, v_max in (("arret", 0.5), ("quasi_arret", 1.5)):
+    arrets = trouver_arrets(vitesses, v_max=v_max, duree_min=1.0)
     for i, (_, depart) in enumerate(arrets):
-      if candidats and depart < candidats[-1]["fin_s"]:
-        continue
-      for debut_j, _ in arrets[i + 1:]:
-        if debut_j - depart >= duree_min:
-          if debut_j - depart <= duree_max and not chevauche(depart, debut_j):
-            pts = _points_entre(gps, depart, debut_j)
-            if len(pts) >= 2 and _longueur(pts) >= dist_min:
-              candidats.append({"debut_s": depart, "fin_s": debut_j, "qualite": qualite})
-          break
-    manque = n - len(choisis)
-    if len(candidats) > manque:
-      candidats = [candidats[round(k * (len(candidats) - 1) / (manque - 1))] for k in range(manque)] if manque > 1 \
-        else candidats[:1]
-    choisis += candidats
-    if len(choisis) >= n:
-      break
-
-  choisis.sort(key=lambda c: c["debut_s"])
+      for debut_j, _ in arrets[i + 1:i + 4]:
+        d = debut_j - depart
+        if not (duree_min <= d <= duree_max):
+          continue
+        if any(abs(c["debut_s"] - depart) < 5 and abs(c["fin_s"] - debut_j) < 5 for c in candidats):
+          continue  # déjà proposé avec les vrais arrêts
+        pts = _points_entre(gps, depart, debut_j)
+        if len(pts) >= 2 and _longueur(pts) >= dist_min:
+          rang = 0 if d <= 150 else 1 if d <= 240 else 2
+          candidats.append({"debut_s": depart, "fin_s": debut_j, "qualite": qualite if rang < 2 else qualite + "_long",
+                            "cle": (rang, qualite != "arret", abs(d - 90))})
+  candidats.sort(key=lambda c: c["cle"])
+  choisis = sorted(candidats[:n], key=lambda c: (c["debut_s"], c["fin_s"]))
   trajets = []
   for k, c in enumerate(choisis):
     pts = _alleger(_points_entre(gps, c["debut_s"], c["fin_s"]), pas_m=5.0)

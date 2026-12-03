@@ -191,7 +191,9 @@ function afficherListe() {
     b.className = "carte-trajet" + (choisi && choisi.id === tr.id ? " choisi" : "");
     b.innerHTML = `<span class="num" style="background:${choisi && choisi.id === tr.id ? "" : COULEURS[tr.id % COULEURS.length] + "55"}">${tr.id + 1}</span>
       <span class="txt"><div class="noms">${noms[tr.id].depart} → ${noms[tr.id].arrivee}</div>
-      <div class="mini">${km(tr.longueur_m)} · ${mmss(tr.duree_s)} réelles (≈ ${mmss(tr.duree_s / info.vitesse_rejeu)} à ×${String(info.vitesse_rejeu).replace(".", ",")})${{arret: " · arrêt au départ et à l'arrivée", quasi_arret: " · presque arrêté au départ et à l'arrivée (< 5 km/h)"}[tr.qualite] || " · ATTENTION : ne s'arrête pas au bout"}</div></span>`;
+      <div class="mini">${km(tr.longueur_m)} · ${mmss(tr.duree_s)} réelles (≈ ${mmss(tr.duree_s / info.vitesse_rejeu)} à ×${String(info.vitesse_rejeu).replace(".", ",")})${{arret: " · arrêt au départ et à l'arrivée", quasi_arret: " · presque arrêté au départ et à l'arrivée (< 5 km/h)",
+        arret_long: " · arrêt au départ et à l'arrivée · LONG (surtout de l'autoroute)",
+        quasi_arret_long: " · presque arrêté au départ et à l'arrivée · LONG"}[tr.qualite] || " · ATTENTION : ne s'arrête pas au bout"}</div></span>`;
     b.onclick = () => remplirAvec(tr);
     b.disabled = enRoute();
     $("liste-trajets").appendChild(b);

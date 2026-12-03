@@ -22,7 +22,7 @@ C'est une **simulation logicielle** à partir d'une vidéo enregistrée. Aucun v
 
 Une vidéo = un seul trajet réel enregistré (route de démo d'environ 16 min, à San Diego). La démo le découpe en **5 trajets au plus** :
 
-- chaque trajet commence quand la voiture repart d'un arrêt (feu rouge, stop) et finit au prochain arrêt d'au moins 2 s, entre 45 s et 2 min 30 plus tard. S'il y en a moins de 5, elle complète avec des trajets de 30 s à 4 min, puis avec des « presque arrêts » (< 5,4 km/h, ex. bouchon) ; le type est affiché pour chaque trajet ;
+- chaque trajet commence quand la voiture repart d'un arrêt (feu rouge, stop) et finit au prochain arrêt d'au moins 2 s, entre 45 s et 2 min 30 plus tard. Les trajets peuvent se chevaucher (on en joue un à la fois) et peuvent contenir un arrêt intermédiaire. On préfère 30 s à 2 min 30, puis jusqu'à 4 min ; on complète au besoin avec des « presque arrêts » (< 5,4 km/h). La route de démo n'a que 4 arrêts (tous à La Jolla sauf le départ), donc les trajets sont tous à La Jolla ;
 - donc la voiture est vraiment arrêtée au départ et à la destination (pas au milieu de l'autoroute) ;
 - si aucun arrêt n'est trouvé, la démo prend des portions fixes et l'indique (« ne s'arrête pas au bout »).
 

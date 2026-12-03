@@ -101,8 +101,20 @@ class TestTrajet(unittest.TestCase):
       gps.append([45 + x / 111320, -71.0, float(k)])
     self.assertEqual(T.trouver_arrets(vit), [(0.0, 10.0), (80.0, 90.0), (160.0, 170.0)])
     trs = T.decouper_trajets(gps, vit, n=3)
-    self.assertEqual([(t["debut_s"], t["fin_s"]) for t in trs], [(10.0, 80.0), (90.0, 160.0)])
+    self.assertEqual([(t["debut_s"], t["fin_s"]) for t in trs], [(10.0, 80.0), (10.0, 160.0), (90.0, 160.0)])
     self.assertTrue(all(t["arrets"] for t in trs))
+
+  def test_route_demo_reelle(self):
+    # arrêts mesurés sur la route de démo : (1, 4), (689, 727), (772, 779), (820, 842), fin à 924 s
+    vit, gps = [], []
+    for k in range(0, 925):
+      arret = 1 <= k < 4 or 689 <= k < 727 or 772 <= k < 779 or 820 <= k < 842
+      vit.append([float(k), 0.0 if arret else 15.0])
+      gps.append([32.8 + k * 1e-4, -117.2, float(k)])
+    trs = T.decouper_trajets(gps, vit, n=5)
+    paires = {(t["debut_s"], t["fin_s"]) for t in trs}
+    self.assertTrue({(727.0, 772.0), (779.0, 820.0), (727.0, 820.0)} <= paires)
+    self.assertTrue(all(t["qualite"] == "arret" for t in trs if (t["debut_s"], t["fin_s"]) in paires))
 
   def test_position_au_temps(self):
     pts = [[45.0, -71.0, 0.0], [45.001, -71.0, 10.0]]
