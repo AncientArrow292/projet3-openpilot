@@ -435,7 +435,7 @@ def creer_gestionnaire(etat: Etat, proc: Processus | None):
 def main():
   ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
   ap.add_argument("--route", default=T.ROUTE_DEMO)
-  ap.add_argument("--trajets", type=int, default=3, help="nombre de trajets proposés (arrêt à arrêt)")
+  ap.add_argument("--trajets", type=int, default=5, help="nombre de trajets proposés (arrêt à arrêt)")
   ap.add_argument("--vitesse", type=float, default=0.2, help="vitesse du rejeu (0.2 = le modèle traite ~toutes les images)")
   ap.add_argument("--volant-max-deg", type=float, default=C.VOLANT_MAX_DEG, help="angle au volant affiché comme ±100 %%")
   ap.add_argument("--echelle-ui", type=float, default=0.5, help="SCALE de l'interface openpilot")
@@ -474,7 +474,7 @@ def main():
                  "params_source": params.source}
   for tr in trajets:
     print(f"[demo] trajet {tr['id'] + 1} : {tr['debut_s']:.0f}–{tr['fin_s']:.0f} s de la route, "
-          f"{tr['longueur_m']} m, arrêt au départ et à l'arrivée : {'oui' if tr['arrets'] else 'non'}")
+          f"{tr['longueur_m']} m, {tr['duree_s']:.0f} s, type : {tr['qualite']}")
 
   proc = None
   if args.test:

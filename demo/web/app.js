@@ -11,7 +11,7 @@ let choisi = null;        // trajet choisi (objet)
 let cumul = [];           // distance cumulée (m) à chaque point du trajet choisi
 let itineraireOk = false;
 let carte = null, couches = [], coucheParcouru = null, marqueurAuto = null, secours = null;
-const COULEURS = ["#1f6feb", "#a371f7", "#f0883e"];
+const COULEURS = ["#1f6feb", "#a371f7", "#f0883e", "#3fb950", "#db61a2"];
 
 // ------------------------------------------------------------------ utilitaires
 function distM(a, b) {
@@ -121,7 +121,7 @@ function creerCarteSecours(tous) {
       svg = zone.querySelector("svg"); auto = null;
       for (const tr of liste) {
         const p = tr.points.map((q) => xy(q[0], q[1]).join(",")).join(" ");
-        el("polyline", {points: p, fill: "none", stroke: COULEURS[tr.id % 3], "stroke-width": sel && sel.id === tr.id ? 9 : 5, "stroke-linecap": "round", opacity: !sel || sel.id === tr.id ? 1 : .4});
+        el("polyline", {points: p, fill: "none", stroke: COULEURS[tr.id % COULEURS.length], "stroke-width": sel && sel.id === tr.id ? 9 : 5, "stroke-linecap": "round", opacity: !sel || sel.id === tr.id ? 1 : .4});
         for (const [q, c] of [[debutDe(tr), "#2ea043"], [finDe(tr), "#ff3b30"]]) {
           const [x, y] = xy(q[0], q[1]);
           el("circle", {cx: x, cy: y, r: 11, fill: c, stroke: "#fff", "stroke-width": 3});
@@ -170,7 +170,9 @@ async function chargerTrajet() {
   // Noms de rues (OpenStreetMap), un à la fois pour respecter la limite de Nominatim
   for (const tr of trajets) {
     for (const cle of ["depart", "arrivee"]) {
-      const nom = await nomDuLieu(cle === "depart" ? debutDe(tr) : finDe(tr));
+      let nom = await nomDuLieu(cle === "depart" ? debutDe(tr) : finDe(tr));
+      if (nom && cle === "arrivee" && nom === noms[tr.id].depart) nom += ` (arrivée ${tr.id + 1})`;
+      if (nom && noms.some((n, k) => (k !== tr.id || cle === "arrivee") && (n.depart === nom || n.arrivee === nom))) nom += ` (${cle === "depart" ? "départ" : "arrivée"} ${tr.id + 1})`;
       if (nom) {
         const ancien = noms[tr.id][cle];
         noms[tr.id][cle] = nom;
@@ -187,9 +189,9 @@ function afficherListe() {
   for (const tr of trajets) {
     const b = document.createElement("button");
     b.className = "carte-trajet" + (choisi && choisi.id === tr.id ? " choisi" : "");
-    b.innerHTML = `<span class="num" style="background:${choisi && choisi.id === tr.id ? "" : COULEURS[tr.id % 3] + "55"}">${tr.id + 1}</span>
+    b.innerHTML = `<span class="num" style="background:${choisi && choisi.id === tr.id ? "" : COULEURS[tr.id % COULEURS.length] + "55"}">${tr.id + 1}</span>
       <span class="txt"><div class="noms">${noms[tr.id].depart} → ${noms[tr.id].arrivee}</div>
-      <div class="mini">${km(tr.longueur_m)} · ${mmss(tr.duree_s)} réelles (≈ ${mmss(tr.duree_s / info.vitesse_rejeu)} à ×${String(info.vitesse_rejeu).replace(".", ",")})${tr.arrets ? " · arrêt au départ et à l'arrivée" : " · ATTENTION : ne s'arrête pas au bout"}</div></span>`;
+      <div class="mini">${km(tr.longueur_m)} · ${mmss(tr.duree_s)} réelles (≈ ${mmss(tr.duree_s / info.vitesse_rejeu)} à ×${String(info.vitesse_rejeu).replace(".", ",")})${{arret: " · arrêt au départ et à l'arrivée", quasi_arret: " · presque arrêté au départ et à l'arrivée (< 5 km/h)"}[tr.qualite] || " · ATTENTION : ne s'arrête pas au bout"}</div></span>`;
     b.onclick = () => remplirAvec(tr);
     b.disabled = enRoute();
     $("liste-trajets").appendChild(b);
@@ -208,11 +210,14 @@ function remplirAvec(tr, valider = true) {
   if (valider) calculerItineraire();
 }
 
-async function versCoord(texte) {
-  // nom exact d'un départ / d'une arrivée de la liste
-  for (const tr of trajets) {
-    if (texte === noms[tr.id].depart) return debutDe(tr);
-    if (texte === noms[tr.id].arrivee) return finDe(tr);
+async function versCoord(texte, role) {
+  // nom exact d'un départ / d'une arrivée de la liste ; on cherche d'abord dans le bon rôle
+  // (le départ et l'arrivée peuvent être sur la même rue, donc avoir le même nom)
+  const ordre = role === "depart" ? ["depart", "arrivee"] : ["arrivee", "depart"];
+  for (const cle of ordre) {
+    for (const tr of trajets) {
+      if (texte === noms[tr.id][cle]) return cle === "depart" ? debutDe(tr) : finDe(tr);
+    }
   }
   return await geocoder(texte);
 }
@@ -222,7 +227,7 @@ async function calculerItineraire() {
   msg.className = "msg"; msg.textContent = "Recherche…";
   const t1 = $("depart").value.trim(), t2 = $("destination").value.trim();
   if (!t1 || !t2) { msg.textContent = "Entrez un départ et une destination (ou cliquez sur un trajet de la liste)."; return; }
-  const [p1, p2] = await Promise.all([versCoord(t1), versCoord(t2)]);
+  const [p1, p2] = await Promise.all([versCoord(t1, "depart"), versCoord(t2, "arrivee")]);
   if (!p1) { msg.textContent = "Départ introuvable."; return; }
   if (!p2) { msg.textContent = "Destination introuvable."; return; }
   // Trajet dont le départ ET l'arrivée sont à moins de 500 m des lieux demandés

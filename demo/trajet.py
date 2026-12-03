@@ -99,31 +99,52 @@ def _points_entre(gps, debut, fin):
   return [p for p in gps if debut <= p[2] <= fin]
 
 
-def decouper_trajets(gps, vitesses, n: int = 3, duree_min: float = 45.0, duree_max: float = 150.0,
-                     dist_min: float = 300.0):
-  """Découpe la route en `n` trajets qui partent d'un arrêt et finissent à l'arrêt suivant.
+# Niveaux de découpage, du plus strict au plus permissif :
+# (vitesse max à l'« arrêt » m/s, durée min de l'arrêt s, durée min du trajet s, durée max s, distance min m, qualité)
+NIVEAUX = [
+  (0.5, 2.0, 45.0, 150.0, 300.0, "arret"),        # vrai arrêt (feu, stop), trajet de 45 s à 2 min 30
+  (0.5, 1.0, 30.0, 240.0, 200.0, "arret"),        # vrai arrêt, trajets plus courts ou plus longs
+  (1.5, 1.0, 30.0, 240.0, 200.0, "quasi_arret"),  # presque arrêté (< 5,4 km/h), ex. bouchon
+]
+
+
+def decouper_trajets(gps, vitesses, n: int = 5):
+  """Découpe la route en au plus `n` trajets qui partent d'un arrêt et finissent à l'arrêt suivant.
 
   Un trajet commence quand la voiture repart d'un arrêt et finit quand elle s'arrête de nouveau
-  (le premier arrêt qui vient au moins `duree_min` s plus tard ; les petits arrêts avant comptent dans le trajet).
-  On garde les trajets qui durent au plus `duree_max` s et font au moins `dist_min` m, sans chevauchement,
-  puis on en choisit `n` répartis sur toute la route.
+  (le premier arrêt qui vient au moins « durée min » plus tard ; les petits arrêts avant comptent dans le trajet).
+  On prend d'abord les trajets du niveau le plus strict, puis on complète avec les niveaux plus permissifs
+  (sans chevauchement). Si on en trouve plus que `n`, on en garde `n` répartis sur toute la route.
   """
-  arrets = trouver_arrets(vitesses)
-  candidats = []
-  for i, (_, depart) in enumerate(arrets):
-    if candidats and depart < candidats[-1]["fin_s"]:
-      continue  # chevauche le trajet précédent
-    for debut_j, _ in arrets[i + 1:]:
-      if debut_j - depart >= duree_min:
-        if debut_j - depart <= duree_max:
-          pts = _points_entre(gps, depart, debut_j)
-          if len(pts) >= 2 and _longueur(pts) >= dist_min:
-            candidats.append({"debut_s": depart, "fin_s": debut_j})
-        break
-  if len(candidats) > n:
-    candidats = [candidats[round(k * (len(candidats) - 1) / (n - 1))] for k in range(n)] if n > 1 else candidats[:1]
+  choisis = []
+
+  def chevauche(d, f):
+    return any(d < c["fin_s"] and c["debut_s"] < f for c in choisis)
+
+  for v_max, arret_min, duree_min, duree_max, dist_min, qualite in NIVEAUX:
+    arrets = trouver_arrets(vitesses, v_max=v_max, duree_min=arret_min)
+    candidats = []
+    for i, (_, depart) in enumerate(arrets):
+      if candidats and depart < candidats[-1]["fin_s"]:
+        continue
+      for debut_j, _ in arrets[i + 1:]:
+        if debut_j - depart >= duree_min:
+          if debut_j - depart <= duree_max and not chevauche(depart, debut_j):
+            pts = _points_entre(gps, depart, debut_j)
+            if len(pts) >= 2 and _longueur(pts) >= dist_min:
+              candidats.append({"debut_s": depart, "fin_s": debut_j, "qualite": qualite})
+          break
+    manque = n - len(choisis)
+    if len(candidats) > manque:
+      candidats = [candidats[round(k * (len(candidats) - 1) / (manque - 1))] for k in range(manque)] if manque > 1 \
+        else candidats[:1]
+    choisis += candidats
+    if len(choisis) >= n:
+      break
+
+  choisis.sort(key=lambda c: c["debut_s"])
   trajets = []
-  for k, c in enumerate(candidats):
+  for k, c in enumerate(choisis):
     pts = _alleger(_points_entre(gps, c["debut_s"], c["fin_s"]), pas_m=5.0)
     trajets.append({
       "id": k,
@@ -133,6 +154,7 @@ def decouper_trajets(gps, vitesses, n: int = 3, duree_min: float = 45.0, duree_m
       "longueur_m": round(_longueur(pts)),
       "points": pts,
       "arrets": True,
+      "qualite": c["qualite"],
     })
   return trajets
 
@@ -147,7 +169,8 @@ def trajets_de_secours(gps, duree_s, n: int = 3, duree: float = 120.0):
     pts = _alleger(_points_entre(gps, debut, debut + duree), pas_m=5.0)
     if len(pts) >= 2:
       trajets.append({"id": len(trajets), "debut_s": round(debut, 1), "fin_s": round(debut + duree, 1),
-                      "duree_s": duree, "longueur_m": round(_longueur(pts)), "points": pts, "arrets": False})
+                      "duree_s": duree, "longueur_m": round(_longueur(pts)), "points": pts, "arrets": False,
+                      "qualite": "aucun"})
   return trajets
 
 

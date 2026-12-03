@@ -20,9 +20,9 @@ C'est une **simulation logicielle** à partir d'une vidéo enregistrée. Aucun v
 
 ## Trajets
 
-Une vidéo = un seul trajet réel enregistré (route de démo d'environ 16 min, à San Diego). La démo le découpe en **3 trajets** :
+Une vidéo = un seul trajet réel enregistré (route de démo d'environ 16 min, à San Diego). La démo le découpe en **5 trajets au plus** :
 
-- chaque trajet commence quand la voiture repart d'un arrêt (feu rouge, stop) et finit au prochain arrêt d'au moins 2 s, entre 45 s et 2 min 30 plus tard ;
+- chaque trajet commence quand la voiture repart d'un arrêt (feu rouge, stop) et finit au prochain arrêt d'au moins 2 s, entre 45 s et 2 min 30 plus tard. S'il y en a moins de 5, elle complète avec des trajets de 30 s à 4 min, puis avec des « presque arrêts » (< 5,4 km/h, ex. bouchon) ; le type est affiché pour chaque trajet ;
 - donc la voiture est vraiment arrêtée au départ et à la destination (pas au milieu de l'autoroute) ;
 - si aucun arrêt n'est trouvé, la démo prend des portions fixes et l'indique (« ne s'arrête pas au bout »).
 
@@ -78,7 +78,7 @@ Options utiles :
 
 | Option | Défaut | Rôle |
 |---|---|---|
-| `--trajets 3` | `3` | Nombre de trajets proposés (d'arrêt à arrêt) |
+| `--trajets 5` | `5` | Nombre de trajets proposés (d'arrêt à arrêt) |
 | `--vitesse 0.2` | `0.2` | Vitesse du rejeu. À ×0,2, le modèle sur CPU suit ~100 % des images |
 | `--echelle-ui 0.5` | `0.5` | `SCALE` de l'UI openpilot (plante sans `BIG=1`) |
 | `--pas-lancer` | | N'ouvre pas l'UI ni `modeld` (si on les lance soi-même) |
