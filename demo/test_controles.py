@@ -89,5 +89,28 @@ class TestTrajet(unittest.TestCase):
     self.assertAlmostEqual(v1.facteur_glissement(), v2.facteur_glissement())
 
 
+  def test_arrets_et_trajets(self):
+    # 0-10 s arrêt, 10-80 s roule, 80-90 s arrêt, 90-160 s roule, 160-170 s arrêt
+    vit, gps = [], []
+    for k in range(0, 171):
+      arret = k < 10 or 80 <= k < 90 or k >= 160
+      vit.append([float(k), 0.0 if arret else 10.0])
+    x = 0.0
+    for k in range(0, 171):
+      x += vit[k][1]
+      gps.append([45 + x / 111320, -71.0, float(k)])
+    self.assertEqual(T.trouver_arrets(vit), [(0.0, 10.0), (80.0, 90.0), (160.0, 170.0)])
+    trs = T.decouper_trajets(gps, vit, n=3)
+    self.assertEqual([(t["debut_s"], t["fin_s"]) for t in trs], [(10.0, 80.0), (90.0, 160.0)])
+    self.assertTrue(all(t["arrets"] for t in trs))
+
+  def test_position_au_temps(self):
+    pts = [[45.0, -71.0, 0.0], [45.001, -71.0, 10.0]]
+    lat, lon, i = T.position_au_temps(pts, 5.0)
+    self.assertAlmostEqual(lat, 45.0005)
+    self.assertEqual(i, 0)
+    self.assertEqual(T.position_au_temps(pts, 99.0)[2], 1)
+
+
 if __name__ == "__main__":
   unittest.main()

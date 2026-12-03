@@ -10,12 +10,25 @@ C'est une **simulation logicielle** à partir d'une vidéo enregistrée. Aucun v
 |---|---|
 | Vidéo de la route | Trajet réel enregistré (route de démo comma `5beb9b58bd12b691/0000010a--a51155e496`), rejoué par `replay` |
 | Trajectoire dessinée sur la vidéo | **Calculée en direct** par `modeld` sur le PC, à partir des images rejouées (`modelV2` enregistré bloqué avec `-b`) |
-| Départ, destination, tracé sur la carte | Points GPS réels du trajet (`gpsLocationExternal` dans les journaux) |
-| Position du véhicule sur la carte | GPS réel rejoué en même temps que la vidéo |
+| Trajets proposés (départ, destination) | Découpés dans la route réelle : chaque trajet part d'un **arrêt réel** (vitesse ≈ 0 dans `carState`) et finit à l'arrêt suivant |
+| Tracé sur la carte | Points GPS réels (`gpsLocationExternal` dans les journaux) |
+| Position du véhicule sur la carte | GPS réel du journal, pris au temps exact de l'image affichée |
 | Direction (barre + volant), accélérateur, frein (marqueur **rouge**) | **Calculés à partir des sorties du modèle** : `modelV2.action.desiredCurvature` et `desiredAcceleration` (voir plus bas) |
 | Marqueurs **gris** | Valeurs réelles enregistrées dans la voiture (angle du volant, accélération mesurée), pour comparer |
 
-**Synchronisation.** Tout passe par le même bus de messages openpilot (cereal/msgq). La vidéo, le GPS et `carState` sont publiés par `replay`, et `modelV2` par `modeld` à partir de ces mêmes images. Le serveur lit le bus et envoie l'état à la page 10 fois par seconde. Il n'y a ni minuterie séparée ni animation préprogrammée : si on met le rejeu en pause, tout s'arrête.
+**Synchronisation.** Tout passe par le même bus de messages openpilot (cereal/msgq). La vidéo et `carState` sont publiés par `replay`, et `modelV2` par `modeld` à partir de ces mêmes images. `replay` garde le `logMonoTime` d'origine des messages : le serveur s'en sert comme **horloge commune** (temps dans la route) pour placer la voiture sur la carte, calculer la progression et arrêter le rejeu à l'arrivée. Il n'y a ni minuterie séparée ni animation préprogrammée : si on met le rejeu en pause, tout s'arrête.
+
+## Trajets
+
+Une vidéo = un seul trajet réel enregistré (route de démo d'environ 16 min, à San Diego). La démo le découpe en **3 trajets** :
+
+- chaque trajet commence quand la voiture repart d'un arrêt (feu rouge, stop) et finit au prochain arrêt d'au moins 2 s, entre 45 s et 2 min 30 plus tard ;
+- donc la voiture est vraiment arrêtée au départ et à la destination (pas au milieu de l'autoroute) ;
+- si aucun arrêt n'est trouvé, la démo prend des portions fixes et l'indique (« ne s'arrête pas au bout »).
+
+On choisit un trajet dans la liste, ou on tape un départ et une destination : la page cherche le trajet dont le départ **et** l'arrivée sont à moins de 500 m. Sinon, elle explique que seuls les trajets enregistrés sont disponibles.
+
+Le rejeu part du début de la route, puis il est déplacé 5 s avant le départ du trajet (voiture encore arrêtée, le temps que le modèle démarre). À l'arrivée, il est mis en pause sur la dernière image.
 
 ## Couche de calcul (documentée)
 
@@ -55,8 +68,8 @@ Le serveur :
 
 Dans la page :
 
-1. cliquer **Utiliser le trajet de la vidéo**, ou entrer le départ et la destination (adresse ou `lat, lon`, à moins de 500 m des points réels) ;
-2. cliquer **Activer openpilot** : le rejeu démarre à ×0,2, la fenêtre openpilot dessine la trajectoire, et le tableau de bord et la carte bougent ;
+1. cliquer sur un des trajets de la liste, ou entrer le départ et la destination (nom de la liste, adresse ou `lat, lon`) puis **Afficher l'itinéraire** ;
+2. cliquer **Activer openpilot** : le rejeu se place au départ (quelques secondes), puis la fenêtre openpilot dessine la trajectoire, et le tableau de bord et la carte bougent jusqu'à la destination ;
 3. pour arrêter, cliquer **Arrêter** dans la page, puis faire `Ctrl+C` dans le terminal (ça ferme aussi l'UI et `modeld`).
 
 Placer la fenêtre openpilot et le navigateur côte à côte (Super + ← / →).
@@ -65,7 +78,7 @@ Options utiles :
 
 | Option | Défaut | Rôle |
 |---|---|---|
-| `--segments 0:2` | `0:2` | Portion de la route (segments d'une minute). `0:2` = 2 min réelles ≈ 10 min à ×0,2 |
+| `--trajets 3` | `3` | Nombre de trajets proposés (d'arrêt à arrêt) |
 | `--vitesse 0.2` | `0.2` | Vitesse du rejeu. À ×0,2, le modèle sur CPU suit ~100 % des images |
 | `--echelle-ui 0.5` | `0.5` | `SCALE` de l'UI openpilot (plante sans `BIG=1`) |
 | `--pas-lancer` | | N'ouvre pas l'UI ni `modeld` (si on les lance soi-même) |
@@ -75,7 +88,8 @@ Les journaux des processus sont dans `demo/journaux/` (`ui.log`, `modeld.log`, `
 
 ## Limites
 
-- Un seul trajet : on ne peut choisir que le départ et l'arrivée réels de la vidéo. Un autre lieu est refusé avec une explication.
+- Une seule vidéo : on ne peut choisir que des départs et arrivées où la voiture est vraiment passée. Un autre lieu est refusé avec une explication.
+- À ×0,2, un trajet de 1 min 30 dure environ 7 min 30. La première fois, le rejeu télécharge aussi la vidéo des segments utilisés.
 - Les noms de rues (Nominatim) et le fond de carte (OpenStreetMap) demandent Internet. Sans Internet, la page affiche les coordonnées et un tracé simple.
 - Les pourcentages sont une **représentation** des décisions du modèle, pas les commandes envoyées à une voiture : openpilot n'est pas engagé, et `controlsd` / `plannerd` ne tournent pas.
 - Rejeu ralenti à ×0,2 parce que le modèle tourne sur le CPU (voir le rapport).

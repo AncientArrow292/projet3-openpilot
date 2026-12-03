@@ -33,14 +33,14 @@
         <input id="destination" list="lieux" placeholder="Chargement du trajet…" autocomplete="off">
       </label>
       <datalist id="lieux"></datalist>
-      <div class="ligne-boutons">
-        <button id="btn-itineraire" disabled>Afficher l'itinéraire</button>
-        <button id="btn-suggerer" class="secondaire" disabled>Utiliser le trajet de la vidéo</button>
-      </div>
+      <button id="btn-itineraire" class="pleine" disabled>Afficher l'itinéraire</button>
+      <div class="etiq-liste">Trajets enregistrés dans la vidéo (cliquer pour remplir) :</div>
+      <div id="liste-trajets" class="liste-trajets"><div class="mini">Chargement des journaux…</div></div>
       <p id="msg-planif" class="msg"></p>
       <div id="infos-trajet" class="infos" hidden>
         <div><span class="etiq">Distance</span><b id="trajet-dist">—</b></div>
-        <div><span class="etiq">Source GPS</span><b id="trajet-source">—</b></div>
+        <div><span class="etiq">Durée réelle</span><b id="trajet-duree">—</b></div>
+        <div><span class="etiq">GPS</span><b id="trajet-source">—</b></div>
       </div>
       <button id="btn-activer" class="principal" disabled>Activer openpilot</button>
       <div class="ligne-boutons">
@@ -51,7 +51,7 @@
     <div id="carte"></div>
     <div class="progression">
       <div class="barre"><div id="prog-rempli"></div></div>
-      <div class="prog-texte"><span id="prog-pct">0 %</span><span id="prog-reste">—</span><span id="etat-rejeu">Arrêté</span></div>
+      <div class="prog-texte"><span id="prog-pct">0 %</span><span id="prog-temps">—</span><span id="prog-reste">—</span><span id="etat-rejeu">Arrêté</span></div>
     </div>
   </section>
 

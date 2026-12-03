@@ -2,10 +2,15 @@
 """Démo interactive openpilot : GPS + tableau de bord synchronisés avec le modèle d'IA.
 
 Ce serveur :
-  1. extrait le trajet GPS réel de la portion de route choisie (journaux openpilot) ;
+  1. lit les journaux de la route (GPS, vitesse) et la découpe en trajets qui partent d'un arrêt
+     et finissent à l'arrêt suivant ;
   2. lance l'interface openpilot (vidéo + trajectoire) et le modèle d'IA (modeld) ;
-  3. lance le rejeu de la route quand on clique « Activer openpilot » dans la page web ;
-  4. lit en direct les messages openpilot (modelV2, carState, GPS…) et les envoie à la page web.
+  3. lance le rejeu du trajet choisi quand on clique « Activer openpilot » dans la page web ;
+  4. lit en direct les messages openpilot (modelV2, carState…) et les envoie à la page web ;
+  5. met le rejeu en pause quand le temps du trajet atteint l'arrivée (la voiture y est arrêtée).
+
+Référence de temps commune : `replay` republie les messages avec leur logMonoTime d'origine, donc
+le temps de carState donne la position exacte dans la route, la même que celle de l'image affichée.
 
 Usage (sur JOSH-PC, venv openpilot activé) :
   python demo/serveur_demo.py                 # démo complète
@@ -44,7 +49,10 @@ class Etat:
   def __init__(self, args):
     self.args = args
     self.verrou = threading.Lock()
-    self.trajet = {"pret": False, "erreur": None}
+    self.trajet = {"pret": False, "erreur": None}   # route : trajets, paramètres, source GPS
+    self.trajets = []
+    self.choisi = None           # id du trajet choisi dans la page
+    self.t0_ns = None            # logMonoTime du premier message de la route
     self.rejeu = "arrete"        # arrete | demarrage | en_cours | pause | termine
     self.mesures = {}
     self.version = 0
@@ -56,7 +64,12 @@ class Etat:
 
   def instantane(self) -> dict:
     with self.verrou:
-      return {"rejeu": self.rejeu, "test": self.args.test, **self.mesures}
+      return {"rejeu": self.rejeu, "test": self.args.test, "choisi": self.choisi, **self.mesures}
+
+  def trajet_choisi(self):
+    if self.choisi is None or not (0 <= self.choisi < len(self.trajets)):
+      return None
+    return self.trajets[self.choisi]
 
 
 # ---------------------------------------------------------------- processus openpilot
@@ -85,23 +98,22 @@ class Processus:
                  env={"BIG": "1", "SCALE": str(self.args.echelle_ui)})
     self._lancer("modeld", [py, "-c", "from openpilot.selfdrive.modeld.modeld import main; main()"])
 
-  def lancer_rejeu(self):
+  def lancer_rejeu(self, tr: dict):
     if self.rejeu_proc and self.rejeu_proc.poll() is None:
-      return
-    a, b = self.args.segments.split(":")
-    plage = f"{a}:{int(b) - 1}"  # replay : fin incluse ; nous : notation Python (fin exclue)
-    route = f"{self.args.route}/{plage}"
+      self.arreter_rejeu()
+    # Le rejeu part du début de la route ; le lecteur le déplace ensuite au départ du trajet
+    # (voir chercher()). On n'utilise pas `-s` : dans cette version, il compte à partir du premier
+    # segment chargé, pas du début de la route.
     exe = OPENPILOT / "openpilot/tools/replay/replay"
-    cmd = f"{shlex.quote(str(exe))} {shlex.quote(route)} -b {BLOQUES} -x {self.args.vitesse} --no-loop"
+    cmd = f"{shlex.quote(str(exe))} {shlex.quote(self.args.route)} -b {BLOQUES} -x {self.args.vitesse} --no-loop"
     # `script` donne un pseudo-terminal au rejeu (son interface texte en a besoin)
-    self.rejeu_proc = self._lancer("replay", ["script", "-qfec", cmd, "/dev/null"], stdin=subprocess.PIPE)
     self.etat.rejeu = "demarrage"
-    threading.Thread(target=self._surveiller_rejeu, daemon=True).start()
+    self.rejeu_proc = self._lancer("replay", ["script", "-qfec", cmd, "/dev/null"], stdin=subprocess.PIPE)
+    threading.Thread(target=self._surveiller_rejeu, args=(self.rejeu_proc,), daemon=True).start()
 
-  def _surveiller_rejeu(self):
-    p = self.rejeu_proc
+  def _surveiller_rejeu(self, p):
     p.wait()
-    if self.etat.rejeu != "arrete":
+    if p is self.rejeu_proc and self.etat.rejeu in ("demarrage", "en_cours", "pause"):
       self.etat.rejeu = "termine"
 
   def touche_rejeu(self, touche: bytes):
@@ -113,15 +125,26 @@ class Processus:
       except OSError:
         pass
 
+  def chercher(self, secondes: float):
+    """Saut à `secondes` depuis le début de la route (touche Entrée du rejeu, puis le nombre)."""
+    print(f"[demo] déplacement du rejeu à {secondes:.0f} s")
+    self.touche_rejeu(b"\n")
+    time.sleep(0.3)
+    self.touche_rejeu(f"{int(secondes)}\n".encode())
+
   def arreter_rejeu(self):
     self.etat.rejeu = "arrete"
-    self.touche_rejeu(b"q")
     p = self.rejeu_proc
-    if p:
+    if p and p.poll() is None:
+      self.touche_rejeu(b"q")
       try:
         p.wait(timeout=5)
       except subprocess.TimeoutExpired:
         os.killpg(p.pid, signal.SIGTERM)
+        try:
+          p.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+          os.killpg(p.pid, signal.SIGKILL)
 
   def tout_arreter(self):
     self.arreter_rejeu()
@@ -136,14 +159,26 @@ class Processus:
 
 # ---------------------------------------------------------------- lecture des messages openpilot
 
+def suivi_trajet(etat: Etat, t_route):
+  """Position et progression sur le trajet choisi, au temps t_route (s depuis le début de la route)."""
+  tr = etat.trajet_choisi()
+  if tr is None or t_route is None:
+    return None
+  lat, lon, idx = T.position_au_temps(tr["points"], t_route)
+  pct = 100.0 * (t_route - tr["debut_s"]) / max(1e-6, tr["fin_s"] - tr["debut_s"])
+  return {"lat": lat, "lon": lon, "idx": idx, "pct": round(max(0.0, min(100.0, pct)), 1),
+          "trajet_s": round(max(0.0, t_route - tr["debut_s"]), 1), "duree_s": tr["duree_s"],
+          "route_s": round(t_route, 1)}
+
+
 class LecteurOpenpilot(threading.Thread):
   daemon = True
 
-  def __init__(self, etat: Etat, params: C.ParamsVehicule, points):
+  def __init__(self, etat: Etat, params: C.ParamsVehicule, proc: "Processus"):
     super().__init__()
     self.etat = etat
     self.params = params
-    self.progression = T.Progression(points)
+    self.proc = proc
     self.signe = C.SigneAuto()
 
   def run(self):
@@ -152,31 +187,38 @@ class LecteurOpenpilot(threading.Thread):
     except ImportError:
       import openpilot.cereal.messaging as messaging
 
-    services = ["modelV2", "carState", "vehicleParameters", "gpsLocationExternal", "gpsLocation"]
-    sm = messaging.SubMaster(services)
+    sm = messaging.SubMaster(["modelV2", "carState", "vehicleParameters"])
     nb_modele, t_hz, hz = 0, time.monotonic(), 0.0
     derniere_action = None
-    gps = None
+    t_route, precedent, t_saut = None, None, 0.0
     while True:
       sm.update(50)
+      etat = self.etat
+      if etat.rejeu in ("arrete", "demarrage") and etat.rejeu != precedent:
+        derniere_action, t_route, t_saut = None, None, 0.0   # nouveau trajet : on oublie l'ancien rejeu
+      precedent = etat.rejeu
       if sm.updated["vehicleParameters"]:
         vp = sm["vehicleParameters"]
         if vp.steerRatio > 0:
           self.params.rapport_direction = vp.steerRatio
         if vp.stiffnessFactor > 0:
           self.params.facteur_rigidite = vp.stiffnessFactor
-      if sm.updated["modelV2"]:
+      if sm.updated["carState"] and etat.t0_ns:
+        # temps d'origine du message = position dans la route (référence commune)
+        t_route = (sm.logMonoTime["carState"] - etat.t0_ns) / 1e9
+      tr = etat.trajet_choisi()
+      au_bon_endroit = tr is not None and t_route is not None and tr["debut_s"] - 15 <= t_route <= tr["fin_s"]
+      if etat.rejeu == "demarrage" and tr is not None and t_route is not None and not au_bon_endroit:
+        # le rejeu tourne mais pas au bon endroit : on le déplace 5 s avant le départ (voiture arrêtée)
+        if time.monotonic() - t_saut > 20:
+          t_saut = time.monotonic()
+          self.proc.chercher(max(0.0, tr["debut_s"] - 5))
+      if sm.updated["modelV2"] and etat.rejeu != "arrete" and (etat.rejeu != "demarrage" or au_bon_endroit):
         nb_modele += 1
         a = sm["modelV2"].action
         derniere_action = (a.desiredCurvature, a.desiredAcceleration, a.shouldStop, sm.logMonoTime["modelV2"])
-        if self.etat.rejeu == "demarrage":
-          self.etat.rejeu = "en_cours"
-      for s in ("gpsLocationExternal", "gpsLocation"):
-        if sm.updated[s]:
-          g = sm[s]
-          if g.latitude != 0.0 or g.longitude != 0.0:
-            gps = {"lat": g.latitude, "lon": g.longitude, "cap": g.bearingDeg, "source": s}
-          break
+        if etat.rejeu == "demarrage" and au_bon_endroit:
+          etat.rejeu = "en_cours"
 
       now = time.monotonic()
       if now - t_hz >= 1.0:
@@ -191,7 +233,7 @@ class LecteurOpenpilot(threading.Thread):
         "vitesse_kmh": round(v * 3.6, 1),
         "reel": {
           "angle_deg": round(angle_reel, 1),
-          "direction_pct": round(C.pourcentage_direction(angle_reel, self.etat.args.volant_max_deg), 1),
+          "direction_pct": round(C.pourcentage_direction(angle_reel, etat.args.volant_max_deg), 1),
           "accel": round(cs.aEgo, 2),
         },
         "modele": {"hz": round(hz, 1), "actif": derniere_action is not None},
@@ -207,69 +249,77 @@ class LecteurOpenpilot(threading.Thread):
           "accel": round(accel, 2),
           "arret": bool(arret),
           "angle_deg": round(angle, 1),
-          "direction_pct": round(C.pourcentage_direction(angle, self.etat.args.volant_max_deg), 1),
+          "direction_pct": round(C.pourcentage_direction(angle, etat.args.volant_max_deg), 1),
           "accelerateur_pct": round(gaz, 1),
           "frein_pct": round(frein, 1),
           "age_s": round((time.monotonic_ns() - t_mono) / 1e9, 2),
         }
         mesures["signe"] = {"decide": self.signe.decide, "valeur": self.signe.signe,
                             "correlation": round(getattr(self.signe, "correlation", 0.0), 2)}
-      if gps:
-        idx, pct = self.progression.mettre_a_jour(gps["lat"], gps["lon"])
-        gps.update({"idx": idx, "pct": round(pct, 1), "reel": True})
-        mesures["gps"] = gps
-      self.etat.publier(mesures)
+      suivi = suivi_trajet(etat, t_route) if etat.rejeu in ("en_cours", "pause", "termine") else None
+      if suivi:
+        suivi.update({"reel": True, "source": "GPS du journal, au temps du rejeu"})
+        mesures["gps"] = suivi
+        if etat.rejeu == "en_cours" and t_route >= tr["fin_s"]:
+          self.proc.touche_rejeu(b" ")   # pause : l'image reste sur l'arrivée
+          etat.rejeu = "termine"
+          print(f"[demo] arrivée à destination (t = {t_route:.1f} s)")
+      etat.publier(mesures)
 
 
 class LecteurTest(threading.Thread):
   """MODE TEST seulement (--test) : données FACTICES pour mettre au point la page sans openpilot.
 
-  Le véhicule avance sur le trajet ; la courbure est calculée à partir de la géométrie du trajet
-  et l'accélération à partir d'un profil de vitesse fixe. Tout est marqué « TEST » dans la page.
+  Le temps avance tout seul (×1) sur le trajet de test ; la courbure est calculée à partir de la géométrie
+  du trajet et l'accélération à partir de la vitesse. Tout est marqué « TEST » dans la page.
   """
   daemon = True
 
-  def __init__(self, etat: Etat, params: C.ParamsVehicule, points):
+  def __init__(self, etat: Etat, params: C.ParamsVehicule):
     super().__init__()
-    self.etat, self.params, self.points = etat, params, points
+    self.etat, self.params = etat, params
 
   def run(self):
-    i, f, v = 0, 0.0, 0.0
+    t, v_avant = None, 0.0
     while True:
       time.sleep(0.1)
-      if self.etat.rejeu not in ("en_cours", "demarrage"):
-        if self.etat.rejeu in ("arrete", "termine"):
-          i, f, v = 0, 0.0, 0.0
-        self.etat.publier({**self.etat.mesures})
+      etat = self.etat
+      tr = etat.trajet_choisi()
+      if etat.rejeu == "arrete" or tr is None:
+        t = None
+        etat.publier({})
         continue
-      self.etat.rejeu = "en_cours"
-      cible = 8.0 + 6.0 * math.sin(i / 40.0)  # profil de vitesse de test
-      accel = max(C.ACCEL_MIN, min(C.ACCEL_MAX, (cible - v) * 0.8))
-      v = max(0.0, v + accel * 0.1)
-      if i >= len(self.points) - 3:
-        self.etat.rejeu = "termine"
-        continue
-      courbure = _courbure_geom(self.points[i], self.points[i + 1], self.points[i + 2])
-      f += v * 0.1 / max(1.0, T.distance_m(*self.points[i][:2], *self.points[i + 1][:2]))
-      while f >= 1.0 and i < len(self.points) - 3:
-        f -= 1.0
-        i += 1
-      p, q = self.points[i], self.points[i + 1]
-      lat, lon = p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f
+      if t is None:
+        t = tr["debut_s"] - 3.0
+      if etat.rejeu == "demarrage":
+        etat.rejeu = "en_cours"
+      if etat.rejeu == "en_cours":
+        t += 0.1
+      pts = tr["points"]
+      la1, lo1, i = T.position_au_temps(pts, t)
+      la0, lo0, _ = T.position_au_temps(pts, t - 0.5)
+      v = T.distance_m(la0, lo0, la1, lo1) / 0.5
+      accel = max(C.ACCEL_MIN, min(C.ACCEL_MAX, (v - v_avant) / 0.1)) if etat.rejeu == "en_cours" else 0.0
+      v_avant = v
+      j = min(i, len(pts) - 3)
+      courbure = _courbure_geom(pts[j], pts[j + 1], pts[j + 2]) if len(pts) >= 3 else 0.0
       angle = C.angle_volant_deg(courbure, v, self.params, signe=1)
       gaz, frein = C.accel_vers_pedales(accel)
-      self.etat.publier({
+      suivi = suivi_trajet(etat, t)
+      suivi.update({"reel": False, "source": "TEST"})
+      etat.publier({
         "vitesse_kmh": round(v * 3.6, 1),
         "reel": {"angle_deg": None, "direction_pct": None, "accel": None},
         "modele": {"hz": 10.0, "actif": True},
         "params": {"rapport_direction": self.params.rapport_direction, "source": "TEST"},
         "ia": {"courbure": round(courbure, 5), "accel": round(accel, 2), "arret": False,
                "angle_deg": round(angle, 1),
-               "direction_pct": round(C.pourcentage_direction(angle, self.etat.args.volant_max_deg), 1),
+               "direction_pct": round(C.pourcentage_direction(angle, etat.args.volant_max_deg), 1),
                "accelerateur_pct": round(gaz, 1), "frein_pct": round(frein, 1), "age_s": 0.0},
-        "gps": {"lat": lat, "lon": lon, "cap": 0.0, "idx": i,
-                "pct": round(100.0 * i / (len(self.points) - 1), 1), "reel": False, "source": "TEST"},
+        "gps": suivi,
       })
+      if etat.rejeu == "en_cours" and t >= tr["fin_s"]:
+        etat.rejeu = "termine"
 
 
 def _courbure_geom(a, b, c):
@@ -286,16 +336,22 @@ def _courbure_geom(a, b, c):
   return 2.0 * croix / (d12 * d23 * d13)
 
 
-def trajet_de_test():
-  """Trajet FACTICE pour le mode --test (aucune donnée réelle)."""
-  pts, lat, lon, cap = [], 45.4040, -71.8929, 0.0
-  for k in range(400):
-    cap += 0.02 * math.sin(k / 30.0)
-    lat += 5 * math.cos(cap) / 111320
-    lon += 5 * math.sin(cap) / (111320 * math.cos(math.radians(lat)))
-    pts.append([round(lat, 6), round(lon, 6), k * 0.5])
-  return {"route": "TEST", "segments": "-", "points": pts, "params": None, "source": "TEST",
-          "longueur_m": 5 * 399}
+def route_de_test():
+  """Route FACTICE pour le mode --test : 7 min avec des arrêts, près de Sherbrooke (aucune donnée réelle)."""
+  arrets = [(0, 8), (95, 105), (190, 204), (300, 310), (410, 420)]
+  gps, vitesses, lat, lon, cap = [], [], 45.4040, -71.8929, 0.0
+  for k in range(0, 421):
+    arrete = any(a <= k < b for a, b in arrets)
+    prochain = min((a for a, _ in arrets if a >= k), default=420)
+    dernier = max((b for _, b in arrets if b <= k), default=0)
+    v = 0.0 if arrete else min(12.0, 1.5 * (k - dernier) + 0.5, 1.5 * (prochain - k) + 0.5)
+    cap += 0.012 * math.sin(k / 25.0) * (v > 0)
+    lat += v * math.cos(cap) / 111320
+    lon += v * math.sin(cap) / (111320 * math.cos(math.radians(lat)))
+    gps.append([round(lat, 6), round(lon, 6), float(k)])
+    vitesses += [[float(k), v], [k + 0.5, v]]
+  return {"route": "TEST", "t0_ns": None, "gps": gps, "vitesses": vitesses, "params": None,
+          "source": "TEST", "duree_s": 420.0}
 
 
 # ---------------------------------------------------------------- serveur web
@@ -318,7 +374,8 @@ def creer_gestionnaire(etat: Etat, proc: Processus | None):
 
     def do_GET(self):
       if self.path == "/api/trajet":
-        return self._json({**etat.trajet, "vitesse_rejeu": etat.args.vitesse,
+        return self._json({**etat.trajet, "trajets": etat.trajets, "choisi": etat.choisi,
+                           "vitesse_rejeu": etat.args.vitesse,
                            "volant_max_deg": etat.args.volant_max_deg, "test": etat.args.test})
       if self.path == "/api/flux":
         self.send_response(200)
@@ -335,11 +392,27 @@ def creer_gestionnaire(etat: Etat, proc: Processus | None):
       return super().do_GET()
 
     def do_POST(self):
+      n = int(self.headers.get("Content-Length") or 0)
+      corps = json.loads(self.rfile.read(n) or b"{}") if n else {}
+      if self.path == "/api/choisir":
+        if etat.rejeu in ("demarrage", "en_cours", "pause"):
+          return self._json({"ok": False, "erreur": "rejeu en cours"}, 409)
+        k = corps.get("id")
+        if not isinstance(k, int) or not (0 <= k < len(etat.trajets)):
+          return self._json({"ok": False, "erreur": "trajet inconnu"}, 400)
+        etat.choisi = k
+        etat.rejeu = "arrete"
+        return self._json({"ok": True, "choisi": k})
       if self.path == "/api/activer":
+        tr = etat.trajet_choisi()
+        if tr is None:
+          return self._json({"ok": False, "erreur": "aucun trajet choisi"}, 400)
         if etat.args.test:
+          etat.rejeu = "arrete"
+          time.sleep(0.15)
           etat.rejeu = "demarrage"
         elif proc:
-          proc.lancer_rejeu()
+          proc.lancer_rejeu(tr)
         return self._json({"ok": True, "rejeu": etat.rejeu})
       if self.path == "/api/pause":
         if etat.rejeu == "en_cours":
@@ -362,7 +435,7 @@ def creer_gestionnaire(etat: Etat, proc: Processus | None):
 def main():
   ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
   ap.add_argument("--route", default=T.ROUTE_DEMO)
-  ap.add_argument("--segments", default="0:2", help="portion de la route, notation Python (défaut 0:2 = 2 min)")
+  ap.add_argument("--trajets", type=int, default=3, help="nombre de trajets proposés (arrêt à arrêt)")
   ap.add_argument("--vitesse", type=float, default=0.2, help="vitesse du rejeu (0.2 = le modèle traite ~toutes les images)")
   ap.add_argument("--volant-max-deg", type=float, default=C.VOLANT_MAX_DEG, help="angle au volant affiché comme ±100 %%")
   ap.add_argument("--echelle-ui", type=float, default=0.5, help="SCALE de l'interface openpilot")
@@ -375,32 +448,42 @@ def main():
   etat = Etat(args)
   params = C.ParamsVehicule()
 
+  erreur = None
   if args.test:
-    tr = trajet_de_test()
+    rt = route_de_test()
   else:
-    print(f"[demo] extraction du trajet GPS réel ({args.route}, segments {args.segments})…")
+    print(f"[demo] lecture des journaux de la route {args.route} (téléchargés la 1re fois, puis en cache)…")
     try:
-      tr = T.extraire(args.route, args.segments)
+      rt = T.extraire_route(args.route)
     except Exception as e:  # pas de réseau, route introuvable…
-      print(f"[demo] ERREUR extraction du trajet : {e}")
-      tr = {"points": [], "params": None, "source": None, "erreur": str(e)}
-  if tr.get("params"):
-    p = tr["params"]
+      print(f"[demo] ERREUR lecture de la route : {e}")
+      rt, erreur = {"gps": [], "vitesses": [], "params": None, "source": None, "t0_ns": None}, str(e)
+  trajets = T.decouper_trajets(rt["gps"], rt["vitesses"], n=args.trajets) if rt["gps"] else []
+  if rt["gps"] and not trajets:
+    print("[demo] aucun trajet d'arrêt à arrêt trouvé : portions fixes (la voiture ne s'arrête pas forcément au bout)")
+    trajets = T.trajets_de_secours(rt["gps"], rt.get("duree_s", 0), n=args.trajets)
+  if rt.get("params"):
+    p = rt["params"]
     params = C.ParamsVehicule(masse=p["masse"], empattement=p["empattement"], centre_avant=p["centre_avant"],
                               rapport_direction=p["rapport_direction"], rapport_arriere=p["rapport_arriere"],
                               rigidite_avant=p["rigidite_avant"], rigidite_arriere=p["rigidite_arriere"],
                               source=f"CarParams de la route ({p.get('voiture')})")
-  etat.trajet = {"pret": True, **tr, "params_source": params.source}
-  print(f"[demo] trajet : {len(tr.get('points', []))} points, source GPS : {tr.get('source')}")
+  etat.trajets = trajets
+  etat.t0_ns = rt.get("t0_ns")
+  etat.trajet = {"pret": True, "route": args.route, "source": rt.get("source"), "erreur": erreur,
+                 "params_source": params.source}
+  for tr in trajets:
+    print(f"[demo] trajet {tr['id'] + 1} : {tr['debut_s']:.0f}–{tr['fin_s']:.0f} s de la route, "
+          f"{tr['longueur_m']} m, arrêt au départ et à l'arrivée : {'oui' if tr['arrets'] else 'non'}")
 
   proc = None
   if args.test:
-    LecteurTest(etat, params, tr["points"]).start()
+    LecteurTest(etat, params).start()
   else:
     proc = Processus(etat)
     if not args.pas_lancer:
       proc.lancer_ui_et_modele()
-    LecteurOpenpilot(etat, params, tr.get("points", [])).start()
+    LecteurOpenpilot(etat, params, proc).start()
 
   serveur = ThreadingHTTPServer(("127.0.0.1", args.port), creer_gestionnaire(etat, proc))
   url = f"http://127.0.0.1:{args.port}/"

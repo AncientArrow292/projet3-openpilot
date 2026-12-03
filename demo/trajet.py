@@ -4,6 +4,7 @@ Utilise le LogReader d'openpilot. Les journaux sont téléchargés depuis les se
 (route de démo publique) la première fois, puis gardés en cache.
 """
 
+import bisect
 import json
 import math
 from pathlib import Path
@@ -21,54 +22,145 @@ def distance_m(lat1, lon1, lat2, lon2) -> float:
   return 2 * r * math.asin(math.sqrt(a))
 
 
-def extraire(route: str = ROUTE_DEMO, segments: str = "0:2") -> dict:
-  """Retourne {'points': [[lat, lon, t_s], ...], 'params': {...}, 'source': ...}. Mis en cache.
+def extraire_route(route: str = ROUTE_DEMO) -> dict:
+  """Lit les qlogs de TOUTE la route (une fois, puis cache) : GPS, vitesse et paramètres du véhicule.
 
-  `segments` suit la notation Python « début:fin » (fin exclue) : "0:2" = segments 0 et 1 (2 minutes).
+  Retourne {'t0_ns', 'gps': [[lat, lon, t_s]], 'vitesses': [[t_s, v_m_s]], 'params', 'source', 'duree_s'}.
+  Les temps t_s sont comptés depuis le premier message de la route, comme le temps du rejeu (`replay -s`).
   """
   CACHE.mkdir(exist_ok=True)
-  nom = f"{route}_{segments}".replace("/", "_").replace("|", "_").replace(":", "-")
-  fichier = CACHE / (nom + ".json")
+  fichier = CACHE / (route.replace("/", "_").replace("|", "_") + "_complet.json")
   if fichier.exists():
     return json.loads(fichier.read_text())
 
   from openpilot.tools.lib.logreader import LogReader  # importé ici : seulement sur la machine openpilot
 
-  lr = LogReader(f"{route}/{segments}/q", sort_by_time=True)
-  points_ext, points_int, params = [], [], None
+  lr = LogReader(f"{route}/q", sort_by_time=True)
+  gps_ext, gps_int, vitesses, params = [], [], [], None
   t0 = None
   for msg in lr:
     w = msg.which()
     if t0 is None:
       t0 = msg.logMonoTime
+    t = (msg.logMonoTime - t0) / 1e9
     if w in ("gpsLocationExternal", "gpsLocation"):
       g = getattr(msg, w)
       if g.latitude == 0.0 and g.longitude == 0.0:
         continue
       if g.horizontalAccuracy and g.horizontalAccuracy > 50:
         continue
-      pt = [round(g.latitude, 6), round(g.longitude, 6), round((msg.logMonoTime - t0) / 1e9, 1)]
-      (points_ext if w == "gpsLocationExternal" else points_int).append(pt)
+      (gps_ext if w == "gpsLocationExternal" else gps_int).append([round(g.latitude, 6), round(g.longitude, 6), round(t, 2)])
+    elif w == "carState":
+      if not vitesses or t - vitesses[-1][0] >= 0.5:
+        vitesses.append([round(t, 2), round(msg.carState.vEgo, 2)])
     elif w == "carParams" and params is None:
       try:
         params = lire_carparams(msg.carParams)
       except Exception as e:  # schéma inattendu : on garde les valeurs par défaut
         print("carParams illisible, valeurs par défaut :", e)
 
-  points = points_ext or points_int
-  if not points:
-    raise RuntimeError("aucun point GPS valide dans les journaux de cette portion de route")
-  points = _alleger(points, pas_m=5.0)
+  gps = gps_ext or gps_int
+  if not gps:
+    raise RuntimeError("aucun point GPS valide dans les journaux de la route")
   resultat = {
     "route": route,
-    "segments": segments,
-    "points": points,
+    "t0_ns": t0,
+    "gps": gps,
+    "vitesses": vitesses,
     "params": params,
-    "source": "gpsLocationExternal" if points_ext else ("gpsLocation" if points_int else None),
-    "longueur_m": round(sum(distance_m(a[0], a[1], b[0], b[1]) for a, b in zip(points, points[1:]))),
+    "source": "gpsLocationExternal" if gps_ext else "gpsLocation",
+    "duree_s": round(max(gps[-1][2], vitesses[-1][0] if vitesses else 0), 1),
   }
   fichier.write_text(json.dumps(resultat))
   return resultat
+
+
+def trouver_arrets(vitesses, v_max: float = 0.5, duree_min: float = 2.0):
+  """Moments où la voiture est arrêtée (vitesse < v_max pendant au moins duree_min s) : [(debut_s, fin_s)]."""
+  arrets, debut = [], None
+  for t, v in vitesses:
+    if v < v_max:
+      if debut is None:
+        debut = t
+    elif debut is not None:
+      if t - debut >= duree_min:
+        arrets.append((debut, t))
+      debut = None
+  if debut is not None and vitesses and vitesses[-1][0] - debut >= duree_min:
+    arrets.append((debut, vitesses[-1][0]))
+  return arrets
+
+
+def _longueur(points) -> float:
+  return sum(distance_m(a[0], a[1], b[0], b[1]) for a, b in zip(points, points[1:]))
+
+
+def _points_entre(gps, debut, fin):
+  return [p for p in gps if debut <= p[2] <= fin]
+
+
+def decouper_trajets(gps, vitesses, n: int = 3, duree_min: float = 45.0, duree_max: float = 150.0,
+                     dist_min: float = 300.0):
+  """Découpe la route en `n` trajets qui partent d'un arrêt et finissent à l'arrêt suivant.
+
+  Un trajet commence quand la voiture repart d'un arrêt et finit quand elle s'arrête de nouveau
+  (le premier arrêt qui vient au moins `duree_min` s plus tard ; les petits arrêts avant comptent dans le trajet).
+  On garde les trajets qui durent au plus `duree_max` s et font au moins `dist_min` m, sans chevauchement,
+  puis on en choisit `n` répartis sur toute la route.
+  """
+  arrets = trouver_arrets(vitesses)
+  candidats = []
+  for i, (_, depart) in enumerate(arrets):
+    if candidats and depart < candidats[-1]["fin_s"]:
+      continue  # chevauche le trajet précédent
+    for debut_j, _ in arrets[i + 1:]:
+      if debut_j - depart >= duree_min:
+        if debut_j - depart <= duree_max:
+          pts = _points_entre(gps, depart, debut_j)
+          if len(pts) >= 2 and _longueur(pts) >= dist_min:
+            candidats.append({"debut_s": depart, "fin_s": debut_j})
+        break
+  if len(candidats) > n:
+    candidats = [candidats[round(k * (len(candidats) - 1) / (n - 1))] for k in range(n)] if n > 1 else candidats[:1]
+  trajets = []
+  for k, c in enumerate(candidats):
+    pts = _alleger(_points_entre(gps, c["debut_s"], c["fin_s"]), pas_m=5.0)
+    trajets.append({
+      "id": k,
+      "debut_s": round(c["debut_s"], 1),
+      "fin_s": round(c["fin_s"], 1),
+      "duree_s": round(c["fin_s"] - c["debut_s"], 1),
+      "longueur_m": round(_longueur(pts)),
+      "points": pts,
+      "arrets": True,
+    })
+  return trajets
+
+
+def trajets_de_secours(gps, duree_s, n: int = 3, duree: float = 120.0):
+  """Si aucun arrêt n'est trouvé : portions fixes de `duree` s (la voiture NE s'arrête PAS forcément au bout)."""
+  trajets = []
+  for k in range(n):
+    debut = k * max(duree, (duree_s - duree) / max(1, n - 1))
+    if debut + duree > duree_s:
+      break
+    pts = _alleger(_points_entre(gps, debut, debut + duree), pas_m=5.0)
+    if len(pts) >= 2:
+      trajets.append({"id": len(trajets), "debut_s": round(debut, 1), "fin_s": round(debut + duree, 1),
+                      "duree_s": duree, "longueur_m": round(_longueur(pts)), "points": pts, "arrets": False})
+  return trajets
+
+
+def position_au_temps(points, t: float):
+  """Position GPS interpolée au temps t (s) : (lat, lon, idx du dernier point dépassé)."""
+  if t <= points[0][2]:
+    return points[0][0], points[0][1], 0
+  if t >= points[-1][2]:
+    return points[-1][0], points[-1][1], len(points) - 1
+  i = bisect.bisect_right([p[2] for p in points], t) - 1
+  a, b = points[i], points[i + 1]
+  f = (t - a[2]) / max(1e-6, b[2] - a[2])
+  return a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, i
 
 
 def _champ(obj, nom, defaut=0.0):
@@ -148,8 +240,10 @@ class Progression:
 
 if __name__ == "__main__":
   import sys
-  r = extraire(sys.argv[1] if len(sys.argv) > 1 else ROUTE_DEMO, sys.argv[2] if len(sys.argv) > 2 else "0:2")
-  print(f"source GPS : {r['source']}, {len(r['points'])} points, {r['longueur_m']} m")
-  if r["points"]:
-    print("départ :", r["points"][0][:2], " arrivée :", r["points"][-1][:2])
+  r = extraire_route(sys.argv[1] if len(sys.argv) > 1 else ROUTE_DEMO)
+  print(f"source GPS : {r['source']}, {len(r['gps'])} points, durée {r['duree_s']} s")
+  print("arrêts :", [(round(a), round(b)) for a, b in trouver_arrets(r["vitesses"])])
+  for tr in decouper_trajets(r["gps"], r["vitesses"]):
+    print(f"trajet {tr['id']} : {tr['debut_s']}–{tr['fin_s']} s, {tr['longueur_m']} m, "
+          f"{tr['points'][0][:2]} -> {tr['points'][-1][:2]}")
   print("paramètres :", r["params"])
