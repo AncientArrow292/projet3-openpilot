@@ -26,6 +26,7 @@ const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
 const debutDe = (tr) => tr.points[0];
+const num = (tr) => tr.num ?? tr.id + 1;   // numéro affiché (le même en mode direct et pré-calculé)
 const finDe = (tr) => tr.points[tr.points.length - 1];
 
 async function nomDuLieu(p) {
@@ -79,11 +80,11 @@ function dessinerTrajets() {
       const pts = tr.points.map((p) => [p[0], p[1]]);
       const coul = COULEURS[tr.id % COULEURS.length];
       couches.push(L.polyline(pts, {color: coul, weight: sel ? 7 : 4, opacity: sel || !choisi ? .9 : .35}).addTo(carte)
-        .bindTooltip(`Trajet ${tr.id + 1}`).on("click", () => remplirAvec(tr)));
+        .bindTooltip(`Trajet ${num(tr)}`).on("click", () => remplirAvec(tr)));
       couches.push(L.circleMarker(pts[0], {radius: sel ? 8 : 6, color: "#fff", fillColor: "#2ea043", fillOpacity: 1}).addTo(carte)
-        .bindTooltip(`Départ ${tr.id + 1}`));
+        .bindTooltip(`Départ ${num(tr)}`));
       couches.push(L.circleMarker(pts[pts.length - 1], {radius: sel ? 8 : 6, color: "#fff", fillColor: "#ff3b30", fillOpacity: 1}).addTo(carte)
-        .bindTooltip(`Destination ${tr.id + 1}`));
+        .bindTooltip(`Destination ${num(tr)}`));
     }
     if (choisi && itineraireOk) {
       coucheParcouru = L.polyline([], {color: "#2ea043", weight: 8}).addTo(carte);
@@ -166,7 +167,7 @@ async function chargerTrajet() {
     return;
   }
   const coord = (p) => `${p[0].toFixed(5)}, ${p[1].toFixed(5)}`;
-  noms = trajets.map((tr) => ({depart: `Départ ${tr.id + 1} (${coord(debutDe(tr))})`, arrivee: `Arrivée ${tr.id + 1} (${coord(finDe(tr))})`}));
+  noms = trajets.map((tr) => ({depart: `Départ ${num(tr)} (${coord(debutDe(tr))})`, arrivee: `Arrivée ${num(tr)} (${coord(finDe(tr))})`}));
   afficherListe();
   initCarte();
   majBoutons(etatRejeu);
@@ -175,8 +176,8 @@ async function chargerTrajet() {
   for (const tr of trajets) {
     for (const cle of ["depart", "arrivee"]) {
       let nom = await nomDuLieu(cle === "depart" ? debutDe(tr) : finDe(tr));
-      if (nom && cle === "arrivee" && nom === noms[tr.id].depart) nom += ` (arrivée ${tr.id + 1})`;
-      if (nom && noms.some((n, k) => (k !== tr.id || cle === "arrivee") && (n.depart === nom || n.arrivee === nom))) nom += ` (${cle === "depart" ? "départ" : "arrivée"} ${tr.id + 1})`;
+      if (nom && cle === "arrivee" && nom === noms[tr.id].depart) nom += ` (arrivée ${num(tr)})`;
+      if (nom && noms.some((n, k) => (k !== tr.id || cle === "arrivee") && (n.depart === nom || n.arrivee === nom))) nom += ` (${cle === "depart" ? "départ" : "arrivée"} ${num(tr)})`;
       if (nom) {
         const ancien = noms[tr.id][cle];
         noms[tr.id][cle] = nom;
@@ -193,7 +194,7 @@ function afficherListe() {
   for (const tr of trajets) {
     const b = document.createElement("button");
     b.className = "carte-trajet" + (choisi && choisi.id === tr.id ? " choisi" : "");
-    b.innerHTML = `<span class="num" style="background:${choisi && choisi.id === tr.id ? "" : COULEURS[tr.id % COULEURS.length] + "55"}">${tr.id + 1}</span>
+    b.innerHTML = `<span class="num" style="background:${choisi && choisi.id === tr.id ? "" : COULEURS[tr.id % COULEURS.length] + "55"}">${num(tr)}</span>
       <span class="txt"><div class="noms">${noms[tr.id].depart} → ${noms[tr.id].arrivee}</div>
       <div class="mini">${km(tr.longueur_m)} · ${mmss(tr.duree_s)} réelles (≈ ${mmss(tr.duree_s / info.vitesse_rejeu)} à ×${String(info.vitesse_rejeu).replace(".", ",")})${{arret: " · arrêt au départ et à l'arrivée", quasi_arret: " · presque arrêté au départ et à l'arrivée (< 5 km/h)",
         arret_long: " · arrêt au départ et à l'arrivée · LONG (surtout de l'autoroute)",
@@ -254,7 +255,7 @@ async function calculerItineraire() {
   for (let i = 1; i < choisi.points.length; i++) cumul.push(cumul[i - 1] + distM(choisi.points[i - 1], choisi.points[i]));
   itineraireOk = true;
   msg.className = "msg ok";
-  msg.textContent = `Itinéraire prêt (trajet ${choisi.id + 1}). Activez openpilot pour démarrer.`;
+  msg.textContent = `Itinéraire prêt (trajet ${num(choisi)}). Activez openpilot pour démarrer.`;
   $("infos-trajet").hidden = false;
   $("trajet-dist").textContent = km(choisi.longueur_m);
   $("trajet-duree").textContent = mmss(choisi.duree_s);

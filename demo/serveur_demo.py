@@ -495,6 +495,8 @@ def main():
       sys.exit("Pas de pré-calcul : lancer d'abord python demo/precalculer.py")
     etat.manifeste = json.loads(fichier.read_text())
     a, b = etat.manifeste["fenetre_s"]
+    for t in trajets:
+      t["num"] = t["id"] + 1   # numéro affiché : le même qu'en mode direct
     trajets = [t for t in trajets if t["debut_s"] - 5 >= a and t["fin_s"] <= b]
     for k, t in enumerate(trajets):
       t["id"] = k
