@@ -41,6 +41,7 @@ import trajet as T     # noqa: E402
 
 OPENPILOT = Path(os.environ.get("OPENPILOT_DIR", Path.home() / "openpilot"))
 BLOQUES = "modelV2,cameraOdometry,drivingModelData"
+PRECALCUL = ICI / "precalcul"   # copie locale produite par precalculer.py
 
 
 class Etat:
@@ -53,6 +54,7 @@ class Etat:
     self.trajets = []
     self.choisi = None           # id du trajet choisi dans la page
     self.t0_ns = None            # logMonoTime du premier message de la route
+    self.manifeste = None        # mode --precalcule : description de la copie locale (demo/precalcul)
     self.rejeu = "arrete"        # arrete | demarrage | en_cours | pause | termine
     self.mesures = {}
     self.version = 0
@@ -93,10 +95,17 @@ class Processus:
     return p
 
   def lancer_ui_et_modele(self):
+    if self.args.precalcule:
+      return self.lancer_ui_seule()
     py = sys.executable
     self._lancer("ui", [py, "-c", "from openpilot.selfdrive.ui.ui import main; main()"],
                  env={"BIG": "1", "SCALE": str(self.args.echelle_ui)})
     self._lancer("modeld", [py, "-c", "from openpilot.selfdrive.modeld.modeld import main; main()"])
+
+  def lancer_ui_seule(self):
+    """Mode pré-calculé : l'IA est déjà dans les journaux, on ne lance pas modeld."""
+    self._lancer("ui", [sys.executable, "-c", "from openpilot.selfdrive.ui.ui import main; main()"],
+                 env={"BIG": "1", "SCALE": str(self.args.echelle_ui)})
 
   def lancer_rejeu(self, tr: dict):
     if self.rejeu_proc and self.rejeu_proc.poll() is None:
@@ -105,7 +114,12 @@ class Processus:
     # (voir chercher()). On n'utilise pas `-s` : dans cette version, il compte à partir du premier
     # segment chargé, pas du début de la route.
     exe = OPENPILOT / "openpilot/tools/replay/replay"
-    cmd = f"{shlex.quote(str(exe))} {shlex.quote(self.args.route)} -b {BLOQUES} -x {self.args.vitesse} --no-loop"
+    if self.args.precalcule:
+      # copie locale où les modelV2 ont été calculés sur ce PC (demo/precalculer.py)
+      cmd = (f"{shlex.quote(str(exe))} {shlex.quote(self.args.route)} --data_dir {shlex.quote(str(PRECALCUL))} "
+             f"-x {self.args.vitesse} --no-loop")
+    else:
+      cmd = f"{shlex.quote(str(exe))} {shlex.quote(self.args.route)} -b {BLOQUES} -x {self.args.vitesse} --no-loop"
     # `script` donne un pseudo-terminal au rejeu (son interface texte en a besoin)
     self.etat.rejeu = "demarrage"
     self.rejeu_proc = self._lancer("replay", ["script", "-qfec", cmd, "/dev/null"], stdin=subprocess.PIPE)
@@ -212,7 +226,8 @@ class LecteurOpenpilot(threading.Thread):
         # le rejeu tourne mais pas au bon endroit : on le déplace 5 s avant le départ (voiture arrêtée)
         if time.monotonic() - t_saut > 20:
           t_saut = time.monotonic()
-          self.proc.chercher(max(0.0, tr["debut_s"] - 5))
+          decalage = etat.manifeste["decalage_s"] if etat.manifeste else 0.0  # copie locale : temps compté depuis son 1er segment
+          self.proc.chercher(max(0.0, tr["debut_s"] - 5 - decalage))
       if sm.updated["modelV2"] and etat.rejeu != "arrete" and (etat.rejeu != "demarrage" or au_bon_endroit):
         nb_modele += 1
         a = sm["modelV2"].action
@@ -252,7 +267,7 @@ class LecteurOpenpilot(threading.Thread):
           "direction_pct": round(C.pourcentage_direction(angle, etat.args.volant_max_deg), 1),
           "accelerateur_pct": round(gaz, 1),
           "frein_pct": round(frein, 1),
-          "age_s": round((time.monotonic_ns() - t_mono) / 1e9, 2),
+          "age_s": None if etat.manifeste else round((time.monotonic_ns() - t_mono) / 1e9, 2),
         }
         mesures["signe"] = {"decide": self.signe.decide, "valeur": self.signe.signe,
                             "correlation": round(getattr(self.signe, "correlation", 0.0), 2)}
@@ -375,6 +390,7 @@ def creer_gestionnaire(etat: Etat, proc: Processus | None):
     def do_GET(self):
       if self.path == "/api/trajet":
         return self._json({**etat.trajet, "trajets": etat.trajets, "choisi": etat.choisi,
+                           "mode": "precalcule" if etat.manifeste else "direct", "manifeste": etat.manifeste,
                            "vitesse_rejeu": etat.args.vitesse,
                            "volant_max_deg": etat.args.volant_max_deg, "test": etat.args.test})
       if self.path == "/api/flux":
@@ -436,7 +452,10 @@ def main():
   ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
   ap.add_argument("--route", default=T.ROUTE_DEMO)
   ap.add_argument("--trajets", type=int, default=5, help="nombre de trajets proposés (arrêt à arrêt)")
-  ap.add_argument("--vitesse", type=float, default=0.2, help="vitesse du rejeu (0.2 = le modèle traite ~toutes les images)")
+  ap.add_argument("--vitesse", type=float, default=None,
+                  help="vitesse du rejeu (défaut 0.2 en direct : le modèle traite ~toutes les images ; 1.0 en pré-calculé)")
+  ap.add_argument("--precalcule", action="store_true",
+                  help="rejoue la copie locale où l'IA a été calculée à l'avance sur ce PC (demo/precalculer.py), à ×1")
   ap.add_argument("--volant-max-deg", type=float, default=C.VOLANT_MAX_DEG, help="angle au volant affiché comme ±100 %%")
   ap.add_argument("--echelle-ui", type=float, default=0.5, help="SCALE de l'interface openpilot")
   ap.add_argument("--port", type=int, default=8765)
@@ -444,6 +463,8 @@ def main():
   ap.add_argument("--pas-navigateur", action="store_true")
   ap.add_argument("--test", action="store_true", help="sans openpilot : données FACTICES pour tester la page")
   args = ap.parse_args()
+  if args.vitesse is None:
+    args.vitesse = 1.0 if args.precalcule else 0.2
 
   etat = Etat(args)
   params = C.ParamsVehicule()
@@ -468,6 +489,19 @@ def main():
                               rapport_direction=p["rapport_direction"], rapport_arriere=p["rapport_arriere"],
                               rigidite_avant=p["rigidite_avant"], rigidite_arriere=p["rigidite_arriere"],
                               source=f"CarParams de la route ({p.get('voiture')})")
+  if args.precalcule:
+    fichier = PRECALCUL / "manifeste.json"
+    if not fichier.exists():
+      sys.exit("Pas de pré-calcul : lancer d'abord python demo/precalculer.py")
+    etat.manifeste = json.loads(fichier.read_text())
+    a, b = etat.manifeste["fenetre_s"]
+    trajets = [t for t in trajets if t["debut_s"] - 5 >= a and t["fin_s"] <= b]
+    for k, t in enumerate(trajets):
+      t["id"] = k
+    print(f"[demo] mode pré-calculé : IA calculée le {etat.manifeste['date']} sur {etat.manifeste['images']} images, "
+          f"{len(trajets)} trajet(s) disponible(s)")
+    if not trajets:
+      sys.exit("Aucun trajet de la démo n'est couvert par le pré-calcul.")
   etat.trajets = trajets
   etat.t0_ns = rt.get("t0_ns")
   etat.trajet = {"pret": True, "route": args.route, "source": rt.get("source"), "erreur": erreur,

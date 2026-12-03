@@ -154,6 +154,10 @@ async function chargerTrajet() {
   }
   $("badge-vitesse").textContent = "×" + String(info.vitesse_rejeu).replace(".", ",");
   $("badge-test").hidden = !info.test;
+  if (info.mode === "precalcule") {
+    $("badge-ia").textContent = "IA : calculée À L'AVANCE sur ce PC, image par image";
+    $("badge-ia").className = "badge alerte-douce";
+  }
   trajets = info.trajets || [];
   if (!trajets.length) {
     $("msg-planif").textContent = "Trajet GPS indisponible : " + (info.erreur || "aucun point GPS dans les journaux.");

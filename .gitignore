@@ -8,3 +8,4 @@ node_modules/
 *.key
 demo/cache/
 demo/journaux/
+demo/precalcul/

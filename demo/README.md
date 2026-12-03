@@ -86,6 +86,20 @@ Options utiles :
 
 Les journaux des processus sont dans `demo/journaux/` (`ui.log`, `modeld.log`, `replay.log`).
 
+## Version fluide : IA pré-calculée (×1)
+
+En direct, le modèle tourne à ~4 Hz sur le CPU, donc la vidéo est ralentie à ×0,2. Pour une version fluide :
+
+```bash
+cd ~/openpilot && source .venv/bin/activate
+python ~/projet3-openpilot/demo/precalculer.py --trajets 3   # ou sans --trajets pour tous
+python ~/projet3-openpilot/demo/serveur_demo.py --precalcule
+```
+
+`precalculer.py` télécharge les journaux complets et les vidéos des segments utiles, fait tourner `modeld` (outil `process_replay` d'openpilot) sur **chaque image**, puis écrit une copie locale de la route (`demo/precalcul/`) où les `modelV2` enregistrés dans la voiture sont remplacés par ceux calculés sur le PC. Le serveur rejoue ensuite cette copie à ×1 (20 images/s), sans lancer `modeld`.
+
+L'IA est donc **calculée sur ce PC, image par image, mais à l'avance** : la page l'indique (badge jaune). La version en direct (×0,2) reste la preuve que le modèle tourne en temps réel sur le PC.
+
 ## Limites
 
 - Une seule vidéo : on ne peut choisir que des départs et arrivées où la voiture est vraiment passée. Un autre lieu est refusé avec une explication.

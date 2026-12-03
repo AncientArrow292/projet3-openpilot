@@ -111,3 +111,4 @@ button.pleine { width: 100%; margin: 4px 0 8px; }
 .carte-trajet .mini { margin-top: 1px; }
 .carte-trajet.choisi { border-color: #1f6feb; background: #1f6feb22; }
 .carte-trajet.choisi .num { background: #1f6feb; }
+.badge.alerte-douce { color: #f0b72f; border-color: #f0b72f66; }
