@@ -50,15 +50,14 @@ def extraire(route: str = ROUTE_DEMO, segments: str = "0:2") -> dict:
       pt = [round(g.latitude, 6), round(g.longitude, 6), round((msg.logMonoTime - t0) / 1e9, 1)]
       (points_ext if w == "gpsLocationExternal" else points_int).append(pt)
     elif w == "carParams" and params is None:
-      cp = msg.carParams
-      params = {
-        "voiture": cp.carFingerprint,
-        "masse": cp.mass, "empattement": cp.wheelbase, "centre_avant": cp.centerToFront,
-        "rapport_direction": cp.steerRatio, "rapport_arriere": cp.steerRatioRear,
-        "rigidite_avant": cp.tireStiffnessFront, "rigidite_arriere": cp.tireStiffnessRear,
-      }
+      try:
+        params = lire_carparams(msg.carParams)
+      except Exception as e:  # schéma inattendu : on garde les valeurs par défaut
+        print("carParams illisible, valeurs par défaut :", e)
 
   points = points_ext or points_int
+  if not points:
+    raise RuntimeError("aucun point GPS valide dans les journaux de cette portion de route")
   points = _alleger(points, pas_m=5.0)
   resultat = {
     "route": route,
@@ -70,6 +69,42 @@ def extraire(route: str = ROUTE_DEMO, segments: str = "0:2") -> dict:
   }
   fichier.write_text(json.dumps(resultat))
   return resultat
+
+
+def _champ(obj, nom, defaut=0.0):
+  try:
+    return float(getattr(obj, nom))
+  except Exception:
+    return defaut
+
+
+def lire_carparams(cp) -> dict:
+  """Paramètres du modèle bicyclette, compatibles avec les anciens et les nouveaux journaux.
+
+  Dans la version testée d'openpilot, la masse est passée dans `deprecated` et la rigidité des pneus
+  est stockée « par kg » (tireStiffnessFrontPerMass, même champ n° 23/24 que l'ancien tireStiffnessFront).
+  - ancien journal (masse > 0) : les champs 23/24 contiennent la rigidité totale -> on divise par la masse ;
+  - nouveau journal (masse = 0) : la rigidité est déjà par kg.
+  Dans les deux cas on utilise une masse de 1, comme VehicleModel d'opendbc (la masse s'annule).
+  """
+  dep = getattr(cp, "deprecated", None)
+  masse = _champ(dep, "mass") if dep is not None else _champ(cp, "mass")
+  rf = _champ(cp, "tireStiffnessFrontPerMass", _champ(cp, "tireStiffnessFront"))
+  rr = _champ(cp, "tireStiffnessRearPerMass", _champ(cp, "tireStiffnessRear"))
+  if masse > 0:
+    rf, rr = rf / masse, rr / masse
+  if rf <= 0 or rr <= 0 or _champ(cp, "wheelbase") <= 0:
+    raise ValueError("paramètres du véhicule incomplets")
+  return {
+    "voiture": str(cp.carFingerprint),
+    "masse": 1.0,
+    "empattement": _champ(cp, "wheelbase"),
+    "centre_avant": _champ(cp, "centerToFront"),
+    "rapport_direction": _champ(cp, "steerRatio", 15.0),
+    "rapport_arriere": 0.0,
+    "rigidite_avant": rf,
+    "rigidite_arriere": rr,
+  }
 
 
 def _alleger(points, pas_m: float):

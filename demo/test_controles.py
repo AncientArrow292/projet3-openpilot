@@ -75,5 +75,19 @@ class TestTrajet(unittest.TestCase):
     self.assertLess(len(T._alleger(pts, 5.0)), 30)
 
 
+  def test_carparams_ancien_et_nouveau(self):
+    from types import SimpleNamespace as NS
+    base = dict(carFingerprint="X", wheelbase=2.7, centerToFront=1.2, steerRatio=15.0)
+    ancien = NS(**base, deprecated=NS(mass=1500.0), tireStiffnessFrontPerMass=300000.0, tireStiffnessRearPerMass=450000.0)
+    nouveau = NS(**base, deprecated=NS(mass=0.0), tireStiffnessFrontPerMass=200.0, tireStiffnessRearPerMass=300.0)
+    pa, pn = T.lire_carparams(ancien), T.lire_carparams(nouveau)
+    self.assertAlmostEqual(pa["rigidite_avant"], 200.0)
+    self.assertAlmostEqual(pn["rigidite_avant"], 200.0)
+    # même véhicule physique -> même facteur de glissement qu'avec la masse et la rigidité totales
+    v1 = C.ParamsVehicule(masse=1500.0, empattement=2.7, centre_avant=1.2, rigidite_avant=300000.0, rigidite_arriere=450000.0)
+    v2 = C.ParamsVehicule(**{k: pa[k] for k in ("masse", "empattement", "centre_avant", "rigidite_avant", "rigidite_arriere")})
+    self.assertAlmostEqual(v1.facteur_glissement(), v2.facteur_glissement())
+
+
 if __name__ == "__main__":
   unittest.main()
