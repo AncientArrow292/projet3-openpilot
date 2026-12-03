@@ -16,6 +16,12 @@
 | `demo_simulation_conduite_manuelle.mp4` | **Vidéo enregistrée** (1 min 11 s, vitesse réelle) : simulation MetaDrive, conduite manuelle au clavier jusqu'à ~15 mph, trajectoire de l'IA affichée, sortie de route puis retour à l'écran hors route. L'alerte « Communication Issue » n'y apparaît pas (voir la capture `sim_alerte_communication_issue.png`) |
 | `demo_simulation_planche.png` | Une image toutes les 4 s de la vidéo ci-dessus ; on y voit aussi l'avertissement « This branch is not tested (master) » |
 | `test5_frequences_replay.txt` | Fréquences en rejeu à 0,2× : caméra 4 Hz, `modelV2` ~3,9 Hz en moyenne (~97 % des images), tout valide |
+| `demo_interactive_depart.png` | Démo interactive (`demo/`), trajet 3 (41 s réelles, La Jolla) à 0:02 : fenêtre openpilot (vidéo rejouée + trajectoire calculée sur le PC) et page web (carte, tableau de bord). Modèle à 3,8 Hz ; angle IA 5° G contre 4° G réel |
+| `demo_interactive_freinage.png` | Même trajet à 0:37 (91 %) : la voiture devant ralentit (chevron rouge) ; l'IA demande −1,13 m/s², affiché comme frein 32 % ; angle IA 14° D contre 13° D réel |
+| `demo_interactive_desaccord_volant.png` | Même trajet à 0:32 : **désaccord** entre l'angle calculé à partir du modèle (8° D) et l'angle réel (29° G). Avec le modèle à ~4 Hz sur CPU et une trajectoire en changement de voie, la valeur calculée ne suit pas toujours le conducteur |
+| `demo_interactive_arrivee.png` | Arrivée à 0:41 / 0:41 : voiture arrêtée, le modèle demande l'arrêt (« ARRÊT demandé »), rejeu mis en pause automatiquement, bandeau « Arrivé à destination » |
+
+Ces captures **ne montrent pas** : une voiture contrôlée (aucun véhicule n'est commandé, openpilot n'est pas engagé et `controlsd` ne tourne pas) ; les pourcentages de pédales sont une représentation de l'accélération demandée par le modèle, pas des positions de pédales réelles (voir `demo/README.md`). Un seul trajet de 41 s a été testé jusqu'au bout.
 
 ## Cas ratés (test 5)
 
