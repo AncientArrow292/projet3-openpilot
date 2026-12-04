@@ -16,6 +16,7 @@ Auteur : Joshua Leclerc
 | `journal.md` | Tâches, décisions, trace de veille, utilisation d'agents IA |
 | `preuves/` | Captures et mesures des tests (voir `preuves/README.md`) |
 | `scripts/` | Scripts de mesure (`watch_hz.py`, `watch_calib.py`) |
+| `docs/procedure-demo.md` | Procédure du jour de la démonstration : préparation, commandes, quoi dire, dépannage |
 | `demo/` | Démo interactive : navigation GPS + tableau de bord (accélérateur, frein, direction) branchés sur openpilot pendant le rejeu (voir `demo/README.md`) |
 
 ## Prérequis
