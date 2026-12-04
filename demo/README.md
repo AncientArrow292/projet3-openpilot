@@ -100,7 +100,7 @@ python ~/projet3-openpilot/demo/serveur_demo.py --precalcule
 
 L'IA est donc **calculée sur ce PC, image par image, mais à l'avance** : la page l'indique (badge jaune). La version en direct (×0,2) reste la preuve que le modèle tourne en temps réel sur le PC.
 
-Mesuré sur JOSH-PC : trajet 3 seul, 1187 images en 5,8 min (3,4 images/s) ; ensuite le rejeu à ×1 donne le modèle à 19,8 Hz dans la page. Tous les trajets : environ 4 100 images, 20 à 25 min.
+Mesuré sur JOSH-PC : trajet 3 seul, 1187 images en 5,8 min (3,4 images/s) ; ensuite le rejeu à ×1 donne le modèle à 19,8 Hz dans la page. Tous les trajets (segments 11 à 15) : 4249 images en 20,9 min (3,4 images/s).
 
 La copie locale garde les **numéros de segments d'origine** (ex. `…--12`, `…--13`) : chaque segment commence par le même `initData`, daté du début de la route, et le rejeu compte le temps à partir de là.
 
