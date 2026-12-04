@@ -22,6 +22,7 @@
 | 2026-12-03 | Joshua Leclerc | Démo : version fluide avec IA pré-calculée | Le modèle sur CPU (~4 Hz) limite la vidéo à ×0,2. Le GPU (`DEV=CL`) donnait des sorties fausses. Décision : garder la version en direct comme preuve principale et ajouter une version fluide (×1) où `modeld` est exécuté à l'avance sur chaque image avec l'outil `process_replay` d'openpilot (`demo/precalculer.py`), clairement identifiée comme « calculée à l'avance ». | Tester le pré-calcul du trajet 3 sur JOSH-PC |
 | 2026-12-03 | Joshua Leclerc | Démo fluide (pré-calcul) fonctionnelle ; mise à jour du dépôt | Après correction des numéros de segments, rejeu ×1 du trajet 3 avec le modèle à 19,8 Hz, synchronisé avec la carte et le tableau de bord. Rapport (nouveau test 4), README et preuves mis à jour. Pré-calcul de tous les trajets lancé. Le tag `projet3-final` n'a pas été déplacé. | Vérifier les 5 trajets pré-calculés ; décider avec l'enseignant si le tag doit pointer vers cette version |
 | 2026-12-03 | Joshua Leclerc | Pré-calcul de tous les trajets | `precalculer.py` sans `--trajets` : 4249 `modelV2` calculés en 20,9 min (3,4 images/s), segments 11 à 15. | Vérifier un autre trajet que le 3 en version fluide |
+| 2026-12-03 | Joshua Leclerc | Version fluide vérifiée sur un 2e trajet | Trajet 4 (2 min 24) en pré-calculé : modèle à 20 Hz, synchronisé avec la carte et le tableau de bord. Capture ajoutée dans `preuves/`. | Répéter la démo ; question du tag `projet3-final` à poser à l'enseignant |
 
 ## Veille
 

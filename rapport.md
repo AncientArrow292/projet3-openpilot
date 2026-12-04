@@ -153,7 +153,7 @@ Ajouté après la proposition (réorientation de la démonstration). Une page we
 | Angle calculé contre angle réel | Proche la plupart du temps (ex. 14° D contre 13° D) ; 2 désaccords nets (8° D contre 29° G) | — |
 | Freinage | −1,13 m/s² demandés quand la voiture devant ralentit ; « arrêt demandé » à l'arrivée | — |
 
-- **Preuves :** [départ](preuves/demo_interactive_depart.png), [freinage](preuves/demo_interactive_freinage.png), [désaccord](preuves/demo_interactive_desaccord_volant.png), [arrivée](preuves/demo_interactive_arrivee.png), [version fluide](preuves/demo_fluide_precalcule.png).
+- **Preuves :** [départ](preuves/demo_interactive_depart.png), [freinage](preuves/demo_interactive_freinage.png), [désaccord](preuves/demo_interactive_desaccord_volant.png), [arrivée](preuves/demo_interactive_arrivee.png), [version fluide](preuves/demo_fluide_precalcule.png), [version fluide, trajet 4](preuves/demo_fluide_trajet4.png).
 - **Interprétation :** les décisions du modèle (direction, accélération, arrêt) sont cohérentes avec la conduite réelle sur ce trajet. Les désaccords arrivent pendant un changement de voie, quand le modèle à ~4 Hz réagit en retard. Le pré-calcul (4249 images de tous les trajets en 20,9 min, soit 3,4 images/s) montre que le même modèle produit des sorties à 20 Hz quand on lui donne le temps : c'est la vitesse du CPU, pas le modèle, qui limite le temps réel. **Réussi**, avec les limites ci-dessous : ce sont des commandes **calculées**, aucune voiture n'est commandée, et un seul trajet de 41 s a été joué au complet.
 
 ### Tests prévus non réalisés
