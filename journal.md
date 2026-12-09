@@ -24,21 +24,29 @@
 | 2026-12-03 | Joshua Leclerc | Pré-calcul de tous les trajets | `precalculer.py` sans `--trajets` : 4249 `modelV2` calculés en 20,9 min (3,4 images/s), segments 11 à 15. | Vérifier un autre trajet que le 3 en version fluide |
 | 2026-12-03 | Joshua Leclerc | Version fluide vérifiée sur un 2e trajet | Trajet 4 (2 min 24) en pré-calculé : modèle à 20 Hz, synchronisé avec la carte et le tableau de bord. Capture ajoutée dans `preuves/`. | Répéter la démo ; question du tag `projet3-final` à poser à l'enseignant |
 | 2026-12-03 | Joshua Leclerc | Préparation de la démonstration | Ajout de `docs/procedure-demo.md` : préparation la veille, déroulement (partie A en direct sur le trajet 3, partie B fluide sur le trajet 4), points clés, questions probables, dépannage et plan B. | Répétition complète la veille du cours 14 |
+| 2026-12-08 | Joshua Leclerc | Remise finale | Dépôt vérifié avec l'énoncé (PDF) : tout ce qui est demandé est présent. Tag `projet3-final` créé par une release GitHub sur le commit `bd288e9`. `remise.md` (nom + lien du dépôt) remis sur Léa. | Démonstration devant l'enseignant (10 min + 3 min d'entrevue) |
+| 2026-12-09 | Joshua Leclerc | Journal complété après la remise | Lignes manquantes ajoutées (utilisation de Claude du 12 au 23 novembre et du 8 décembre, veille). Ce commit vient après le tag : il ne fait pas partie de la version corrigée. | Démonstration devant l'enseignant |
 
 ## Veille
 
 | Date | Source | Information suivie | Conséquence pour le projet |
 |------|--------|--------------------|----------------------------|
 | 2026-11-11 | Releases GitHub commaai/openpilot (RSS) | Version 0.11.3 en préparation (vitesse choisie automatiquement selon la scène) | Noter le commit testé pour garder des résultats comparables |
+| 2026-12-09 | Releases GitHub commaai/openpilot | 0.11.3 toujours pas publiée ; dernière version publiée : 0.11.2 (2026-10-23) | Aucune nouvelle version publiée à essayer ; les résultats restent liés au commit testé de master (`d2200f1`) |
 
 ## Utilisation d'agents IA
 
 | Date | Agent | Objectif | Apport retenu | Vérification |
 |------|-------|----------|---------------|--------------|
 | 2026-11-11 | Claude | Rédiger la proposition, choisir l'environnement d'essai | Structure de la proposition, tests, commandes d'installation | Commandes et sources à vérifier dans la doc officielle |
+| 2026-11-12 | Claude | Installer openpilot et diagnostiquer les pannes | Installation manuelle (clone + `tools/op.sh setup`), MetaDrive installé à la main, contournement de l'UI (`BIG=1 SCALE=0.5`), `libportaudio2` pour `soundd`, fichier d'échange | Chaque commande exécutée sur JOSH-PC ; résultat noté dans le tableau des tâches |
+| 2026-11-13 | Claude | Mesures, scripts et rédaction du rapport | Scripts `watch_hz.py` et `watch_calib.py`, structure du rapport, README de reproduction | Mesures faites sur JOSH-PC. Une hypothèse de l'agent (calibration bloquée sous 15 mph) était fausse : la mesure a montré la calibration déjà à 100 %, le rapport a été corrigé |
+| 2026-11-23 | Claude | Créer `CLAUDE.md` et vérifier l'état du projet | `CLAUDE.md` (contexte du dépôt pour l'agent) ; liste de ce qui manquait (tag `projet3-final`, journal) | Constats vérifiés avec `git` (tags locaux et sur GitHub) |
 | 2026-11-25 | Claude | Rédiger le rapport d'avancement | Structure et texte d'`avancement.md` à partir du journal et des preuves | Contenu relu par Josh ; chaque chiffre vient d'une preuve dans `preuves/` |
 | 2026-12-02 | Claude | Construire la démo interactive (GPS, tableau de bord) | Code de `demo/` : serveur, calculs des commandes, page web, tests unitaires, README | 10 tests unitaires OK ; page testée en mode test dans un navigateur sans tête ; noms des messages vérifiés dans le code d'openpilot (commit d2200f1). Reste à vérifier sur JOSH-PC avec le vrai rejeu |
 | 2026-12-03 | Claude | Corriger la démo et ajouter le choix de trajets | Correction de CarParams, découpage en trajets aux arrêts, synchronisation par `logMonoTime`, saut au départ et arrêt à l'arrivée | 13 tests unitaires OK ; page testée en mode test (trajet refusé si départ/arrivée ne correspondent pas, arrivée à 100 %) ; machine à états simulée avec un faux bus ; code de `replay` lu pour vérifier `-s` et la publication des messages |
 | 2026-12-03 | Claude | Ajouter des trajets et corriger le choix départ/destination | Découpage en 3 niveaux (strict → permissif), recherche des noms selon le rôle (départ/arrivée) | 13 tests OK ; page testée avec un Nominatim simulé qui renvoie le même nom partout : trajet accepté au clic et à la saisie |
 | 2026-12-03 | Claude | Démo : version fluide (pré-calcul) et correction | Script `precalculer.py` (modeld via `process_replay` sur chaque image) et mode `--precalcule`. 1er essai : pré-calcul OK (1187 modelV2 en 5,8 min) mais rejeu sans vidéo ; cause trouvée avec le manifeste : chaque segment commence par le même `initData` (temps du début de la route), donc la copie locale doit garder les numéros de segments d'origine | Pré-calcul vérifié sur JOSH-PC (nombre de modelV2) ; lecture du code de `replay` et de `process_replay` ; rejeu fluide à revérifier |
 | 2026-12-03 | Claude | Procédure de démonstration | `docs/procedure-demo.md` (commandes, ordre, réponses aux questions, dépannage) | Commandes reprises de celles utilisées et vérifiées sur JOSH-PC pendant les essais |
+| 2026-12-08 | Claude | Vérifier le dépôt avec l'énoncé et préparer la remise | Liste de vérification par rapport à l'énoncé (PDF) ; texte de `remise.md` | Chaque exigence retrouvée dans le dépôt ; tag créé par Josh lui-même (release GitHub) |
+| 2026-12-09 | Claude | Vérifier l'état du projet et compléter le journal | Liste des lacunes ; brouillon des lignes manquantes du journal ; vérification des versions publiées d'openpilot | Versions vérifiées sur l'API GitHub ; lignes relues par Josh avant d'être gardées |
