@@ -74,6 +74,7 @@ EOF
     chmod +x "$bureau/$1.desktop"
     gio set "$bureau/$1.desktop" metadata::trusted true 2>/dev/null
   }
+  creer demo-openpilot "Démo openpilot" b media-playback-start "Lance la démo (IA calculée à l'avance, 20 Hz), en plein écran"
   creer demo-openpilot-a "Démo A (IA en direct)" a media-playback-start "openpilot : IA en direct sur ce PC, rejeu ×0,2"
   creer demo-openpilot-b "Démo B (fluide)" b media-seek-forward "openpilot : IA calculée à l'avance, rejeu ×1"
   creer demo-openpilot-arreter "Arrêter la démo" arreter process-stop "Arrête openpilot et la page de la démo"
