@@ -95,21 +95,43 @@ class Processus:
     return p
 
   def lancer_ui_et_modele(self):
-    if self.args.precalcule:
-      return self.lancer_ui_seule()
-    py = sys.executable
-    self._lancer("ui", [py, "-c", "from openpilot.selfdrive.ui.ui import main; main()"],
-                 env={"BIG": "1", "SCALE": str(self.args.echelle_ui)})
-    self._lancer("modeld", [py, "-c", "from openpilot.selfdrive.modeld.modeld import main; main()"])
+    self.lancer_ui_seule()
+    if not self.args.precalcule:
+      self.lancer_modele()
 
   def lancer_ui_seule(self):
     """Mode pré-calculé : l'IA est déjà dans les journaux, on ne lance pas modeld."""
     self._lancer("ui", [sys.executable, "-c", "from openpilot.selfdrive.ui.ui import main; main()"],
                  env={"BIG": "1", "SCALE": str(self.args.echelle_ui)})
 
+  def lancer_modele(self):
+    self._lancer("modeld", [sys.executable, "-c", "from openpilot.selfdrive.modeld.modeld import main; main()"])
+
+  def _arreter(self, nom):
+    p = self.enfants.get(nom)
+    if p and p.poll() is None:
+      try:
+        os.killpg(p.pid, signal.SIGINT)
+        p.wait(timeout=5)
+      except Exception:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.wait()
+
+  def preparer_trajet(self):
+    """Avant chaque rejeu. modeld reste branché sur la caméra (VisionIPC) du rejeu précédent :
+    sans redémarrage, il ne calcule plus rien au 2e trajet (modelV2 à 0 Hz). On le relance donc
+    à chaque trajet, et on relance l'interface si sa fenêtre a été fermée."""
+    ui = self.enfants.get("ui")
+    if ui is None or ui.poll() is not None:
+      self.lancer_ui_seule()
+    if not self.args.precalcule:
+      self._arreter("modeld")
+      self.lancer_modele()
+
   def lancer_rejeu(self, tr: dict):
     if self.rejeu_proc and self.rejeu_proc.poll() is None:
       self.arreter_rejeu()
+    self.preparer_trajet()
     # Le rejeu part du début de la route ; le lecteur le déplace ensuite au départ du trajet
     # (voir chercher()). On n'utilise pas `-s` : dans cette version, il compte à partir du premier
     # segment chargé, pas du début de la route.
