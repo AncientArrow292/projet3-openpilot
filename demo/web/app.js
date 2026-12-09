@@ -275,6 +275,25 @@ async function post(chemin) {
 let etatRejeu = "arrete";
 const enRoute = () => ["demarrage", "en_cours", "pause"].includes(etatRejeu);
 
+// Fenêtre openpilot posée sur le choix de trajet pendant un trajet (lancer_demo.sh, avec wmctrl).
+// La page donne seulement la zone à couvrir, en pixels d'écran : du haut du panneau Navigation
+// jusqu'au bouton Activer (qui reste visible avec Pause et Arrêter). C'est le serveur qui pose ou
+// retire la fenêtre selon l'état du rejeu. Il ignore la zone sans --placer-fenetres.
+function envoyerZone() {
+  if (document.visibilityState !== "visible") return;
+  const r = $("planif").getBoundingClientRect(), b = $("btn-activer").getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  // En plein écran (F11), la page commence au coin de l'écran ; mozInnerScreenY compte encore les barres.
+  const plein = window.fullScreen === true;
+  const sx = plein ? 0 : (window.mozInnerScreenX ?? window.screenX);
+  const sy = plein ? 0 : (window.mozInnerScreenY ?? window.screenY);
+  const corps = {x: Math.round((sx + r.left) * dpr), y: Math.round((sy + r.top) * dpr),
+                 w: Math.round(r.width * dpr), h: Math.round((b.top - r.top - 8) * dpr)};
+  fetch("/api/zone", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(corps)}).catch(() => {});
+}
+window.addEventListener("resize", () => setTimeout(envoyerZone, 300));
+document.addEventListener("visibilitychange", envoyerZone);
+
 function majBoutons(etat) {
   etatRejeu = etat;
   const roule = enRoute();
@@ -294,6 +313,7 @@ function majBoutons(etat) {
     const d = document.createElement("div"); d.className = "arrivee"; d.textContent = "Arrivé à destination : " + (choisi ? noms[choisi.id].arrivee : "");
     $("carte").appendChild(d);
   } else if (etat !== "termine" && banniere) banniere.remove();
+  envoyerZone();
 }
 
 // ------------------------------------------------------------------ tableau de bord

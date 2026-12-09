@@ -24,6 +24,7 @@ import json
 import math
 import os
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -56,6 +57,10 @@ class Etat:
     self.t0_ns = None            # logMonoTime du premier message de la route
     self.manifeste = None        # mode --precalcule : description de la copie locale (demo/precalcul)
     self.rejeu = "arrete"        # arrete | demarrage | en_cours | pause | termine
+    # (x, y) à l'écran du choix de trajet, envoyé par la page (--placer-fenetres). Par défaut : la
+    # position mesurée en plein écran 1920 × 1080, pour le cas où l'onglet affiché ne l'envoie pas
+    # (ancien onglet ouvert avant cette version de la page).
+    self.zone = (16, 64)
     self.mesures = {}
     self.version = 0
 
@@ -116,6 +121,61 @@ class Processus:
       except Exception:
         os.killpg(p.pid, signal.SIGKILL)
         p.wait()
+
+  def fenetre_ui(self, montrer: bool, x=0, y=0):
+    """Pose la fenêtre openpilot (« UI ») au-dessus de la page, au point (x, y) de l'écran, ou la
+    remet derrière Firefox. Seulement avec --placer-fenetres (lancer_demo.sh) et si wmctrl existe."""
+    if not self.args.placer_fenetres or not shutil.which("wmctrl"):
+      return
+    def wm(*a):
+      subprocess.run(["wmctrl", *a], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+    print(f"[demo] fenêtre openpilot : {'sur le choix de trajet' if montrer else 'derrière la page'}"
+          + (f" (x = {int(x)}, y = {int(y)})" if montrer else ""))
+    if montrer:
+      wm("-F", "-r", "UI", "-b", "add,above")
+      wm("-F", "-r", "UI", "-e", f"0,{int(x)},{int(y)},-1,-1")
+    else:
+      wm("-F", "-r", "UI", "-b", "remove,above")
+      wm("-a", "conduite assist")  # remet Firefox (plein écran) devant
+
+  def suivre_fenetre_ui(self):
+    """Pose la fenêtre openpilot sur le choix de trajet pendant un trajet (démarrage, en cours,
+    pause), et la remet derrière la page à l'arrêt ou à l'arrivée. Décidé ici, selon l'état du
+    rejeu, et pas dans la page : ça ne dépend pas de l'onglet qui a le focus."""
+    if not self.args.placer_fenetres:
+      return
+    montree, zone_posee = None, None
+    while True:
+      voulu = self.etat.rejeu in ("demarrage", "en_cours", "pause") and self.etat.zone is not None
+      if voulu != montree or (voulu and self.etat.zone != zone_posee):
+        if voulu:
+          self.fenetre_ui(True, *self.etat.zone)
+          zone_posee = self.etat.zone
+        else:
+          self.fenetre_ui(False)
+        montree = voulu
+      elif voulu:
+        self._garder_ui_devant()
+      time.sleep(0.2)
+
+  def _garder_ui_devant(self):
+    """Un clic dans Firefox (plein écran) le remonte devant la fenêtre openpilot : sous GNOME, une
+    fenêtre plein écran qui a le focus est au même niveau qu'une fenêtre « toujours au-dessus ».
+    Si c'est le cas, on bascule « au-dessus » sur openpilot, ce qui la remonte sans lui donner le
+    focus (la page reste cliquable)."""
+    try:
+      fen = subprocess.run(["wmctrl", "-l"], capture_output=True, text=True, timeout=2).stdout.splitlines()
+      ff = next((int(l.split()[0], 16) for l in fen if "conduite assist" in l), None)
+      ui = next((int(l.split()[0], 16) for l in fen if l.split()[3:] == ["UI"]), None)
+      pile = subprocess.run(["xprop", "-root", "_NET_CLIENT_LIST_STACKING"], capture_output=True,
+                            text=True, timeout=2).stdout
+      ordre = [int(x, 16) for x in pile.split("#", 1)[1].replace(",", " ").split()] if "#" in pile else []
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired):
+      return
+    if ff in ordre and ui in ordre and ordre.index(ff) > ordre.index(ui):
+      for etat_above in ("remove,above", "add,above"):
+        subprocess.run(["wmctrl", "-i", "-r", hex(ui), "-b", etat_above],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2)
 
   def preparer_trajet(self):
     """Avant chaque rejeu. modeld reste branché sur la caméra (VisionIPC) du rejeu précédent :
@@ -460,6 +520,12 @@ def creer_gestionnaire(etat: Etat, proc: Processus | None):
         if proc:
           proc.touche_rejeu(b" ")
         return self._json({"ok": True, "rejeu": etat.rejeu})
+      if self.path == "/api/zone":
+        try:
+          etat.zone = (int(corps["x"]), int(corps["y"]))
+        except (KeyError, TypeError, ValueError):
+          return self._json({"ok": False}, 400)
+        return self._json({"ok": True})
       if self.path == "/api/arreter":
         if proc:
           proc.arreter_rejeu()
@@ -483,6 +549,8 @@ def main():
   ap.add_argument("--port", type=int, default=8765)
   ap.add_argument("--pas-lancer", action="store_true", help="ne pas lancer l'UI et modeld (déjà lancés à la main)")
   ap.add_argument("--pas-navigateur", action="store_true")
+  ap.add_argument("--placer-fenetres", action="store_true",
+                  help="pendant un trajet, poser la fenêtre openpilot sur le choix de trajet (wmctrl ; lancer_demo.sh)")
   ap.add_argument("--test", action="store_true", help="sans openpilot : données FACTICES pour tester la page")
   args = ap.parse_args()
   if args.vitesse is None:
@@ -542,6 +610,7 @@ def main():
     if not args.pas_lancer:
       proc.lancer_ui_et_modele()
     LecteurOpenpilot(etat, params, proc).start()
+    threading.Thread(target=proc.suivre_fenetre_ui, daemon=True).start()
 
   serveur = ThreadingHTTPServer(("127.0.0.1", args.port), creer_gestionnaire(etat, proc))
   url = f"http://127.0.0.1:{args.port}/"

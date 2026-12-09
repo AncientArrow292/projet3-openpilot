@@ -49,6 +49,26 @@ Les tests de ces calculs sont dans `test_controles.py` : `python3 -m unittest de
 
 ## Lancer la démo (JOSH-PC, Ubuntu)
 
+### En un clic
+
+```bash
+~/projet3-openpilot/demo/lancer_demo.sh installer   # une seule fois
+sudo apt install wmctrl                             # une seule fois, pour placer les fenêtres
+```
+
+Ça crée sur le bureau (et dans le menu des applications) quatre icônes :
+
+| Icône | Effet |
+|---|---|
+| **Démo A (IA en direct)** | `lancer_demo.sh a` : arrête une démo déjà ouverte, vérifie le venv et Internet, lance `serveur_demo.py` |
+| **Démo B (fluide)** | `lancer_demo.sh b` : idem avec `--precalcule` (refuse s'il n'y a pas de pré-calcul) |
+| **Arrêter la démo** | `lancer_demo.sh arreter` : arrête le serveur, le rejeu, `modeld` et l'UI |
+| **Placer les fenêtres** | `lancer_demo.sh placer` : remet la page en plein écran devant les autres fenêtres |
+
+Disposition : la page est en **plein écran** (F11 pour en sortir), le terminal est caché derrière. Pendant un trajet (démarrage, en cours, pause), le serveur (`--placer-fenetres`) pose la fenêtre openpilot « toujours au-dessus » sur le panneau Navigation, en laissant visibles Activer, Pause et Arrêter ; à l'arrêt ou à l'arrivée, il la remet derrière la page pour qu'on puisse choisir le trajet suivant. La page envoie la position du panneau (`/api/zone`) ; c'est le serveur qui décide selon l'état du rejeu. L'UI est lancée à l'échelle **0,39** (variable `ECHELLE_UI`) pour tenir dans ce panneau en 1920 × 1080. GNOME garde la fenêtre à droite du dock (x ≥ 66 px) : une petite bande du panneau reste visible à gauche. Sans `wmctrl`, rien n'est placé (Super + ← / →). Si une icône du bureau affiche une croix : clic droit → « Autoriser le lancement ». Chaque lancement ouvre un nouvel onglet : fermer les anciens avant la démo.
+
+### À la main
+
 ```bash
 # 1. Récupérer la dernière version du dépôt
 cd ~/projet3-openpilot && git pull        # ou : git clone https://github.com/AncientArrow292/projet3-openpilot ~/projet3-openpilot
@@ -63,7 +83,7 @@ python ~/projet3-openpilot/demo/serveur_demo.py
 Le serveur :
 
 1. extrait le trajet GPS (la première fois, il télécharge les qlogs, qui sont ensuite mis en cache dans `demo/cache/`) ;
-2. lance l'UI openpilot et `modeld` ;
+2. lance l'UI openpilot et `modeld` (`modeld` est relancé avant chaque trajet : sinon il reste branché sur la caméra du rejeu précédent et ne calcule plus rien au 2e trajet) ;
 3. ouvre la page `http://127.0.0.1:8765`.
 
 Dans la page :
@@ -81,6 +101,7 @@ Options utiles :
 | `--trajets 5` | `5` | Nombre de trajets proposés (d'arrêt à arrêt) |
 | `--vitesse 0.2` | `0.2` | Vitesse du rejeu. À ×0,2, le modèle sur CPU suit ~100 % des images |
 | `--echelle-ui 0.5` | `0.5` | `SCALE` de l'UI openpilot (plante sans `BIG=1`) |
+| `--placer-fenetres` | | Pendant un trajet, pose la fenêtre openpilot sur le panneau Navigation (`wmctrl`, utilisé par `lancer_demo.sh`) |
 | `--pas-lancer` | | N'ouvre pas l'UI ni `modeld` (si on les lance soi-même) |
 | `--test` | | **Mode test** : données factices pour développer la page sans openpilot. Bandeau orange « MODE TEST » |
 

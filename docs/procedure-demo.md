@@ -22,25 +22,28 @@ Démo d'openpilot sur JOSH-PC (Ubuntu) : navigation GPS et tableau de bord à c�
 ## 2. Avant de commencer (5 min avant)
 
 - [ ] Brancher le réseau : la carte (OpenStreetMap) et les noms de rues ont besoin d'Internet. Sans Internet, la page affiche un tracé simple, la démo marche quand même.
-- [ ] Fermer toute autre instance d'openpilot :
-  ```bash
-  pkill -f replay; pkill -f modeld; pkill -f selfdrive.ui; pkill -f serveur_demo
-  ```
-- [ ] Ouvrir un terminal et activer le venv :
-  ```bash
-  cd ~/openpilot && source .venv/bin/activate
-  ```
 - [ ] Fermer les autres fenêtres (le modèle tourne mieux quand le PC n'a rien d'autre à faire).
+
+**En un clic** : les icônes du bureau **Démo A (IA en direct)**, **Démo B (fluide)**, **Arrêter la démo** et **Placer les fenêtres** (créées par `demo/lancer_demo.sh installer`, voir `demo/README.md`). Chaque icône arrête d'abord une démo déjà ouverte et met la page en plein écran ; pendant un trajet, la fenêtre openpilot se pose sur le choix de trajet, puis repasse derrière à l'arrêt ou à l'arrivée. Fermer les anciens onglets de la démo avant de commencer. Les commandes ci-dessous restent le plan de secours.
+
+À la main : fermer toute autre instance d'openpilot, puis activer le venv :
+```bash
+pkill -f replay; pkill -f modeld; pkill -f selfdrive.ui; pkill -f serveur_demo
+cd ~/openpilot && source .venv/bin/activate
+```
 
 ## 3. Déroulement
 
+On peut faire plusieurs trajets de suite sans relancer le serveur (`modeld` est relancé à chaque trajet).
+
 ### Partie A — IA en direct (trajet 3, ≈ 4 min)
 
+Icône **Démo A (IA en direct)**, ou :
 ```bash
 python ~/projet3-openpilot/demo/serveur_demo.py
 ```
 
-1. La fenêtre openpilot et la page `http://127.0.0.1:8765` s'ouvrent. Placer openpilot à gauche (Super + ←) et Firefox à droite (Super + →).
+1. La fenêtre openpilot et la page `http://127.0.0.1:8765` s'ouvrent. Avec l'icône, la page est en plein écran et la fenêtre openpilot apparaît sur le choix de trajet dès qu'on active ; sinon, openpilot à gauche (Super + ←) et Firefox à droite (Super + →).
 2. **Montrer la saisie** : taper un départ et une destination qui ne correspondent à aucun trajet → la page explique que seuls les trajets enregistrés sont disponibles.
 3. Cliquer sur **Trajet 3** (41 s réelles) → **Activer openpilot**.
 4. Pendant le trajet (≈ 3 min 30 à ×0,2), montrer :
@@ -49,10 +52,11 @@ python ~/projet3-openpilot/demo/serveur_demo.py
    - le **volant** : marqueur rouge (IA) proche du gris (réel) la plupart du temps ;
    - le **frein** quand la voiture devant ralentit ;
    - l'**arrivée** : arrêt, pause automatique, bandeau « Arrivé à destination ».
-5. **Arrêter** dans la page, puis `Ctrl+C` dans le terminal.
+5. **Arrêter** dans la page. Pas besoin de `Ctrl+C` si on passe à la partie B avec l'icône.
 
 ### Partie B — Version fluide, IA calculée à l'avance (trajet 4, ≈ 3 min)
 
+Icône **Démo B (fluide)** (elle ferme la partie A), ou `Ctrl+C` puis :
 ```bash
 python ~/projet3-openpilot/demo/serveur_demo.py --precalcule
 ```
@@ -60,7 +64,7 @@ python ~/projet3-openpilot/demo/serveur_demo.py --precalcule
 1. Montrer le **badge jaune** « IA : calculée À L'AVANCE sur ce PC, image par image » et « rejeu ×1 ».
 2. Cliquer sur **Trajet 4** (2 min 24) → **Activer openpilot**.
 3. Montrer **Modèle : 20 Hz** : la vidéo est fluide.
-4. `Ctrl+C` à la fin.
+4. À la fin : icône **Arrêter la démo** (ou `Ctrl+C`).
 
 ## 4. Quoi dire (points clés)
 
